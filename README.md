@@ -1,14 +1,21 @@
 <div align="center">
 
+<img src="docs/assets/logo.png" alt="Mistri Bhai Logo" width="116" height="116" />
+
 # Mistri Bhai (মিস্ত্রি ভাই)
 
 **Find trusted local workers across Bangladesh — privacy-first, bilingual, and free.**
 
-[![Platform](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
+[![Latest Release](https://img.shields.io/github/v/release/Yafesh-sh/mistri-bhai?include_prereleases&label=Release&color=00694A)](https://github.com/Yafesh-sh/mistri-bhai/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![Firebase](https://img.shields.io/badge/Backend-Firebase%20Spark%20(Free)-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-00694A.svg)](LICENSE)
+
+<br />
+
+[**Download Latest APK →**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest) · [**Report a Bug**](https://github.com/Yafesh-sh/mistri-bhai/issues/new?template=bug_report.md) · [**Request a Feature**](https://github.com/Yafesh-sh/mistri-bhai/issues/new?template=feature_request.md)
 
 </div>
 
@@ -19,6 +26,26 @@
 **Mistri Bhai (মিস্ত্রি ভাই)** is an open-source native Android app that connects homeowners and businesses across all of Bangladesh with local skilled tradespeople — including electricians, plumbers, carpenters, AC/fridge technicians, painters, cleaners, gas stove mechanics, and locksmiths.
 
 Built with **privacy-by-design** and **zero cost infrastructure**, Mistri Bhai runs entirely on Firebase's free Spark tier (Firestore + Google Sign-In) with **no GPS tracking, no NID collection, no SMS OTP costs, and no intrusive device permissions**.
+
+---
+
+## Download (Android APK)
+
+Android users can install Mistri Bhai directly from the [**GitHub Releases**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest) page (requires **Android 7.0+ / API 24+**):
+
+1. Open [**Releases → Latest**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest).
+2. Under **Assets**, download **`MistriBhai-<version>.apk`** (or the debug preview APK if release signing is not yet configured).
+3. Open the downloaded `.apk` file on your phone and allow *Install unknown apps* if prompted.
+
+Each release also includes integrity verification files matching industry-standard open-source releases:
+- `MistriBhai-<version>.apk.sha256`
+- `SHA256SUMS-<version>.txt`
+- `Source code (zip)` & `Source code (tar.gz)`
+
+```bash
+# Optional: verify the downloaded APK checksum
+sha256sum -c MistriBhai-<version>.apk.sha256
+```
 
 ---
 
@@ -132,6 +159,18 @@ Firestore access is locked down with a global default-deny policy in [`firestore
    ```bash
    ./gradlew assembleDebug
    ```
+
+### Publishing a Release (GitHub Actions — Free)
+
+This repository includes an automated release workflow at [`.github/workflows/release.yml`](.github/workflows/release.yml) that builds the APK, generates `.sha256` and `SHA256SUMS-<version>.txt`, and publishes them straight to **GitHub Releases**:
+
+1. Push your changes to GitHub.
+2. Go to the **Actions** tab → **Build & Publish APK Release** → **Run workflow** (e.g. tag `v1.0.0`) — or push a git tag starting with `v*` (`git tag v1.0.0 && git push origin v1.0.0`).
+3. *(Recommended for production Google Sign-In)* Add these GitHub **Repository Secrets** so the workflow signs a real release APK with alias `upload`:
+   - `RELEASE_KEYSTORE_BASE64` (base64-encoded `.jks` keystore)
+   - `KEYSTORE_PASSWORD`
+   - `KEY_PASSWORD`
+   And register that keystore's **SHA-1** fingerprint in your Firebase project.
 
 ---
 
