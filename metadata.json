@@ -1,0 +1,6 @@
+{
+  "name": "Mistri Bhai",
+  "description": "Hyperlocal directory for finding trusted local workers in Bangladesh with Bangla/English toggle, manual area selection, Call & WhatsApp, reviews, and worker profiles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

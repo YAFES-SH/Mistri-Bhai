@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user preferences without NID or sensitive PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "User display name (1-80 chars)." },
+        "language": { "type": "string", "enum": ["bn", "en"], "description": "Preferred UI language." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "language", "createdAt", "updatedAt"]
+    },
+    "WorkerProfile": {
+      "title": "WorkerProfile",
+      "description": "Local skilled worker directory entry. New profiles start as pending until admin approval.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Creator Firebase Auth UID." },
+        "name": { "type": "string", "description": "Worker display name (2-80 chars)." },
+        "categoryId": {
+          "type": "string",
+          "enum": ["electrician", "plumber", "carpenter", "ac_fridge", "painter", "cleaner", "gas_stove", "locksmith"],
+          "description": "Trade category identifier."
+        },
+        "areaId": {
+          "type": "string",
+          "description": "Bangladesh district/thana location slug (2-40 chars, lowercase letters/digits/underscore; zero GPS)."
+        },
+        "phone": { "type": "string", "description": "Bangladesh 11-digit mobile number (01XXXXXXXXX)." },
+        "whatsapp": { "type": "string", "description": "Optional WhatsApp 11-digit mobile number." },
+        "experienceYears": { "type": "integer", "description": "Years of experience (0-50)." },
+        "rateText": { "type": "string", "description": "Service visit rate description (2-60 chars)." },
+        "bio": { "type": "string", "description": "Short work description (0-300 chars)." },
+        "availableToday": { "type": "boolean", "description": "Whether worker is available today." },
+        "hasPhoto": { "type": "boolean", "description": "Whether a compressed photo exists in worker_photos." },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "suspended"],
+          "description": "Approval state controlled exclusively by admins."
+        },
+        "avgRating": { "type": "number", "description": "Server/admin-controlled average rating (0-5)." },
+        "reviewCount": { "type": "integer", "description": "Server/admin-controlled review count." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["ownerUid", "name", "categoryId", "areaId", "phone", "experienceYears", "rateText", "bio", "availableToday", "hasPhoto", "status", "avgRating", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "WorkerPhoto": {
+      "title": "WorkerPhoto",
+      "description": "Single resized JPEG photo (max 400px, <150 KB raw) stored as Base64 data URI.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "description": "Worker owner UID." },
+        "photoDataUri": { "type": "string", "description": "data:image/jpeg;base64,... string under 210000 chars." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on upload/replace." }
+      },
+      "required": ["ownerUid", "photoDataUri", "updatedAt"]
+    },
+    "WorkerReview": {
+      "title": "WorkerReview",
+      "description": "Customer review for an approved worker (1 per user per worker, no self-review). Doc ID is {workerId}_{reviewerUid}.",
+      "type": "object",
+      "properties": {
+        "workerId": { "type": "string", "description": "Reviewed worker document ID." },
+        "workerOwnerUid": { "type": "string", "description": "Denormalized worker owner UID to prevent self-reviews." },
+        "reviewerUid": { "type": "string", "description": "Author Firebase Auth UID." },
+        "reviewerName": { "type": "string", "description": "Author display name (1-60 chars)." },
+        "rating": { "type": "integer", "description": "Star rating (1-5)." },
+        "comment": { "type": "string", "description": "Review text (1-400 chars)." },
+        "visibility": { "type": "string", "enum": ["public"], "description": "Visibility marker for approved worker reviews." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["workerId", "workerOwnerUid", "reviewerUid", "reviewerName", "rating", "comment", "visibility", "createdAt", "updatedAt"]
+    },
+    "WorkerReport": {
+      "title": "WorkerReport",
+      "description": "Abuse/fraud report filed against a worker profile.",
+      "type": "object",
+      "properties": {
+        "workerId": { "type": "string", "description": "Reported worker document ID." },
+        "reporterUid": { "type": "string", "description": "Reporter Firebase Auth UID." },
+        "reason": {
+          "type": "string",
+          "enum": ["fake_info", "wrong_number", "overcharge", "misbehavior", "other"],
+          "description": "Structured report reason."
+        },
+        "details": { "type": "string", "description": "Optional report details (0-300 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["workerId", "reporterUid", "reason", "details", "createdAt"]
+    },
+    "AppFeedback": {
+      "title": "AppFeedback",
+      "description": "User-submitted bug report or new feature suggestion for the app.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "description": "Reporter Firebase Auth UID." },
+        "type": { "type": "string", "enum": ["bug", "feature"], "description": "Whether this is a bug report or feature suggestion." },
+        "message": { "type": "string", "description": "Detailed bug report or feature idea (5-500 chars)." },
+        "deviceInfo": { "type": "string", "description": "Optional non-PII device model and Android OS version (0-120 chars)." },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"], "description": "Triage state managed by admins." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on submission." }
+      },
+      "required": ["reporterUid", "type", "message", "deviceInfo", "status", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Real in-app and device notification for workers, customers, and admins.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "description": "Recipient Firebase Auth UID." },
+        "senderUid": { "type": "string", "description": "Sender Firebase Auth UID." },
+        "type": { "type": "string", "enum": ["worker_approved", "worker_suspended", "new_review", "feedback_resolved"], "description": "Notification event type." },
+        "titleBn": { "type": "string", "description": "Bangla title (1-80 chars)." },
+        "titleEn": { "type": "string", "description": "English title (1-80 chars)." },
+        "bodyBn": { "type": "string", "description": "Bangla body (1-240 chars)." },
+        "bodyEn": { "type": "string", "description": "English body (1-240 chars)." },
+        "refId": { "type": "string", "description": "Optional related document ID (0-128 chars)." },
+        "read": { "type": "boolean", "description": "Whether recipient has read this notification." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." }
+      },
+      "required": ["recipientUid", "senderUid", "type", "titleBn", "titleEn", "bodyBn", "bodyEn", "refId", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user preferences scoped strictly to the owner UID."
+    },
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/WorkerProfile" },
+      "description": "Directory of skilled workers; only approved profiles are visible to other users."
+    },
+    "/worker_photos/{workerId}": {
+      "schema": { "$ref": "#/entities/WorkerPhoto" },
+      "description": "Separate collection holding one compressed JPEG photo per worker to keep list queries fast."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WorkerReview" },
+      "description": "Customer reviews with deterministic ID {workerId}_{reviewerUid}."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/WorkerReport" },
+      "description": "Private user reports visible only to the reporter and admins."
+    },
+    "/app_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/AppFeedback" },
+      "description": "Private bug reports and feature suggestions visible only to the author and admins."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "User-scoped notifications visible strictly to the recipient and admins."
+    }
+  }
+}

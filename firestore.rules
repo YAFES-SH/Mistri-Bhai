@@ -1,0 +1,459 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'mdyafes09@gmail.com' &&
+          request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['electrician', 'plumber', 'carpenter', 'ac_fridge', 'painter', 'cleaner', 'gas_stove', 'locksmith'];
+    }
+
+    function isValidArea(area) {
+      return area is string && area.size() >= 2 && area.size() <= 40 && area.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidBdPhone(phone) {
+      return phone is string && phone.size() == 11 && phone.matches('^01[3-9][0-9]{8}$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.language in ['bn', 'en'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorker(data) {
+      return data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128 &&
+             data.name is string &&
+             data.name.size() >= 2 &&
+             data.name.size() <= 80 &&
+             isValidCategory(data.categoryId) &&
+             isValidArea(data.areaId) &&
+             isValidBdPhone(data.phone) &&
+             (!('whatsapp' in data) || isValidBdPhone(data.whatsapp)) &&
+             data.experienceYears is int &&
+             data.experienceYears >= 0 &&
+             data.experienceYears <= 50 &&
+             data.rateText is string &&
+             data.rateText.size() >= 2 &&
+             data.rateText.size() <= 60 &&
+             data.bio is string &&
+             data.bio.size() <= 300 &&
+             data.availableToday is bool &&
+             data.hasPhoto is bool &&
+             data.status in ['pending', 'approved', 'suspended'] &&
+             data.avgRating is number &&
+             data.avgRating >= 0 &&
+             data.avgRating <= 5 &&
+             data.reviewCount is int &&
+             data.reviewCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkerPhoto(data) {
+      return data.ownerUid is string &&
+             data.ownerUid.size() >= 1 &&
+             data.ownerUid.size() <= 128 &&
+             data.photoDataUri is string &&
+             data.photoDataUri.size() >= 30 &&
+             data.photoDataUri.size() <= 210000 &&
+             data.photoDataUri.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=\\s]+$') &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReview(data) {
+      return data.workerId is string &&
+             isValidId(data.workerId) &&
+             data.workerOwnerUid is string &&
+             data.workerOwnerUid.size() >= 1 &&
+             data.workerOwnerUid.size() <= 128 &&
+             data.reviewerUid is string &&
+             data.reviewerUid.size() >= 1 &&
+             data.reviewerUid.size() <= 128 &&
+             data.reviewerName is string &&
+             data.reviewerName.size() >= 1 &&
+             data.reviewerName.size() <= 60 &&
+             data.rating is int &&
+             data.rating >= 1 &&
+             data.rating <= 5 &&
+             data.comment is string &&
+             data.comment.size() >= 1 &&
+             data.comment.size() <= 400 &&
+             data.visibility == 'public' &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReport(data) {
+      return data.workerId is string &&
+             isValidId(data.workerId) &&
+             data.reporterUid is string &&
+             data.reporterUid.size() >= 1 &&
+             data.reporterUid.size() <= 128 &&
+             data.reason in ['fake_info', 'wrong_number', 'overcharge', 'misbehavior', 'other'] &&
+             data.details is string &&
+             data.details.size() <= 300 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppFeedback(data) {
+      return data.reporterUid is string &&
+             data.reporterUid.size() >= 1 &&
+             data.reporterUid.size() <= 128 &&
+             data.type in ['bug', 'feature'] &&
+             data.message is string &&
+             data.message.size() >= 5 &&
+             data.message.size() <= 500 &&
+             data.deviceInfo is string &&
+             data.deviceInfo.size() <= 120 &&
+             data.status in ['open', 'reviewed', 'resolved'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidNotification(data) {
+      return data.recipientUid is string &&
+             data.recipientUid.size() >= 1 &&
+             data.recipientUid.size() <= 128 &&
+             data.senderUid is string &&
+             data.senderUid.size() >= 1 &&
+             data.senderUid.size() <= 128 &&
+             data.type in ['worker_approved', 'worker_suspended', 'new_review', 'feedback_resolved'] &&
+             data.titleBn is string &&
+             data.titleBn.size() >= 1 &&
+             data.titleBn.size() <= 80 &&
+             data.titleEn is string &&
+             data.titleEn.size() >= 1 &&
+             data.titleEn.size() <= 80 &&
+             data.bodyBn is string &&
+             data.bodyBn.size() >= 1 &&
+             data.bodyBn.size() <= 240 &&
+             data.bodyEn is string &&
+             data.bodyEn.size() >= 1 &&
+             data.bodyEn.size() <= 240 &&
+             data.refId is string &&
+             data.refId.size() <= 128 &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- ADMINS (Read own only; provisioned server-side) ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- USERS (Strictly owner-scoped) ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'language', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'language', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- WORKERS DIRECTORY ---
+    match /workers/{workerId} {
+      allow get: if isSignedIn() && isValidId(workerId) && (
+        existing().status == 'approved' ||
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().status == 'approved' ||
+        existing().ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(workerId) &&
+                       isValidWorker(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().status == 'pending' &&
+                       incoming().avgRating == 0 &&
+                       incoming().reviewCount == 0 &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'name', 'categoryId', 'areaId', 'phone',
+                         'experienceYears', 'rateText', 'bio', 'availableToday',
+                         'hasPhoto', 'status', 'avgRating', 'reviewCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'name', 'categoryId', 'areaId', 'phone',
+                         'whatsapp', 'experienceYears', 'rateText', 'bio',
+                         'availableToday', 'hasPhoto', 'status', 'avgRating',
+                         'reviewCount', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isValidId(workerId) &&
+                       isValidWorker(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Admin approval / suspension / moderation
+                         (isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'avgRating', 'reviewCount', 'updatedAt'])) ||
+                         // Tier 2: Owner full profile edit (cannot self-approve or alter ratings)
+                         (existing().ownerUid == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().avgRating == existing().avgRating &&
+                           incoming().reviewCount == existing().reviewCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'categoryId', 'areaId', 'phone', 'whatsapp',
+                             'experienceYears', 'rateText', 'bio', 'availableToday',
+                             'hasPhoto', 'updatedAt'
+                           ])) ||
+                         // Tier 3: Owner quick availability toggle
+                         (existing().ownerUid == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().avgRating == existing().avgRating &&
+                           incoming().reviewCount == existing().reviewCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['availableToday', 'updatedAt'])) ||
+                         // Tier 4: Owner photo presence flag update
+                         (existing().ownerUid == request.auth.uid &&
+                           incoming().status == existing().status &&
+                           incoming().avgRating == existing().avgRating &&
+                           incoming().reviewCount == existing().reviewCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['hasPhoto', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(workerId) && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- WORKER PHOTOS (Max 400px compressed JPEG Base64, 1 per worker) ---
+    match /worker_photos/{workerId} {
+      allow get: if isSignedIn() && isValidId(workerId) && (
+        existing().ownerUid == request.auth.uid ||
+        isAdmin() ||
+        get(/databases/$(database)/documents/workers/$(workerId)).data.status == 'approved'
+      );
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(workerId) &&
+                       isValidWorkerPhoto(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['ownerUid', 'photoDataUri', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerUid', 'photoDataUri', 'updatedAt']) &&
+                       exists(/databases/$(database)/documents/workers/$(workerId)) &&
+                       get(/databases/$(database)/documents/workers/$(workerId)).data.ownerUid == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(workerId) &&
+                       isValidWorkerPhoto(incoming()) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['photoDataUri', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(workerId) && (
+        existing().ownerUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- REVIEWS (One per user per worker, no self-review) ---
+    match /reviews/{reviewId} {
+      allow get: if isSignedIn() && isValidId(reviewId) && (
+        existing().visibility == 'public' ||
+        existing().reviewerUid == request.auth.uid ||
+        existing().workerOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().visibility == 'public' ||
+        existing().reviewerUid == request.auth.uid ||
+        existing().workerOwnerUid == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       isValidReview(incoming()) &&
+                       incoming().reviewerUid == request.auth.uid &&
+                       reviewId == incoming().workerId + '_' + request.auth.uid &&
+                       incoming().workerOwnerUid != request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'workerId', 'workerOwnerUid', 'reviewerUid', 'reviewerName',
+                         'rating', 'comment', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'workerId', 'workerOwnerUid', 'reviewerUid', 'reviewerName',
+                         'rating', 'comment', 'visibility', 'createdAt', 'updatedAt'
+                       ]) &&
+                       exists(/databases/$(database)/documents/workers/$(incoming().workerId)) &&
+                       get(/databases/$(database)/documents/workers/$(incoming().workerId)).data.status == 'approved' &&
+                       get(/databases/$(database)/documents/workers/$(incoming().workerId)).data.ownerUid == incoming().workerOwnerUid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(reviewId) &&
+                       isValidReview(incoming()) &&
+                       existing().reviewerUid == request.auth.uid &&
+                       incoming().workerId == existing().workerId &&
+                       incoming().workerOwnerUid == existing().workerOwnerUid &&
+                       incoming().reviewerUid == existing().reviewerUid &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'reviewerName', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reviewId) && (
+        existing().reviewerUid == request.auth.uid || isAdmin()
+      );
+    }
+
+    // --- REPORTS (Write-only for users, read own or admin) ---
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (
+        existing().reporterUid == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().reporterUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().keys().hasAll(['workerId', 'reporterUid', 'reason', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['workerId', 'reporterUid', 'reason', 'details', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/workers/$(incoming().workerId));
+
+      allow update, delete: if isAdmin();
+    }
+
+    // --- APP FEEDBACK (Bug reports & feature suggestions; owner read/create, admin manage) ---
+    match /app_feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && (
+        existing().reporterUid == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().reporterUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(feedbackId) &&
+                       isValidAppFeedback(incoming()) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       incoming().keys().hasAll(['reporterUid', 'type', 'message', 'deviceInfo', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterUid', 'type', 'message', 'deviceInfo', 'status', 'createdAt']);
+
+      allow update: if isAdmin() &&
+                       isValidId(feedbackId) &&
+                       isValidAppFeedback(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().type == existing().type &&
+                       incoming().message == existing().message &&
+                       incoming().deviceInfo == existing().deviceInfo &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isAdmin();
+    }
+
+    // --- NOTIFICATIONS (Recipient read/mark-read; strict sender authorization on create) ---
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       isValidNotification(incoming()) &&
+                       incoming().senderUid == request.auth.uid &&
+                       incoming().read == false &&
+                       incoming().keys().hasAll([
+                         'recipientUid', 'senderUid', 'type', 'titleBn', 'titleEn',
+                         'bodyBn', 'bodyEn', 'refId', 'read', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'recipientUid', 'senderUid', 'type', 'titleBn', 'titleEn',
+                         'bodyBn', 'bodyEn', 'refId', 'read', 'createdAt'
+                       ]) && (
+                         (incoming().type in ['worker_approved', 'worker_suspended', 'feedback_resolved'] && isAdmin()) ||
+                         (incoming().type == 'new_review' &&
+                           incoming().recipientUid != request.auth.uid &&
+                           isValidId(incoming().refId) &&
+                           exists(/databases/$(database)/documents/workers/$(incoming().refId)) &&
+                           get(/databases/$(database)/documents/workers/$(incoming().refId)).data.ownerUid == incoming().recipientUid &&
+                           exists(/databases/$(database)/documents/reviews/$(incoming().refId + '_' + request.auth.uid)))
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(notificationId) &&
+                       existing().recipientUid == request.auth.uid &&
+                       incoming().read is bool &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        existing().recipientUid == request.auth.uid || isAdmin()
+      );
+    }
+  }
+}
