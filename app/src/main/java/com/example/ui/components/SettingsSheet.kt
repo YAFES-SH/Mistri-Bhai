@@ -35,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,10 +69,16 @@ import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
 import com.example.localization.AppLanguage
+import com.example.util.ApkDownloadState
 import com.example.util.AppLinks
 import com.example.util.AppUpdateResult
+import com.example.util.InstallLaunchResult
 import com.example.util.checkLatestGitHubRelease
+import com.example.util.downloadApkInApp
+import com.example.util.installDownloadedApk
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,9 +97,56 @@ fun SettingsSheet(
 
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<AppUpdateResult?>(null) }
+    var downloadState by remember { mutableStateOf<ApkDownloadState>(ApkDownloadState.Idle) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var installHint by remember { mutableStateOf<String?>(null) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val currentVersion = BuildConfig.VERSION_NAME
+
+    DisposableEffect(Unit) {
+        onDispose {
+            downloadJob?.cancel()
+            downloadJob = null
+        }
+    }
+
+    fun triggerInstall(apkFile: java.io.File) {
+        installHint = when (installDownloadedApk(context, apkFile)) {
+            InstallLaunchResult.LAUNCHED -> null
+            InstallLaunchResult.NEEDS_UNKNOWN_SOURCES_PERMISSION -> if (isBn) {
+                "ইনস্টলের অনুমতি দিয়ে ফিরে এসে \"আপডেট ইনস্টল করুন\" বাটনে ট্যাপ করুন।"
+            } else {
+                "Allow \"Install unknown apps\" for Mistri Bhai, then return and tap Install Update."
+            }
+            InstallLaunchResult.FAILED -> if (isBn) {
+                "ইনস্টলার চালু করা যায়নি। আবার চেষ্টা করুন।"
+            } else {
+                "Couldn't open the Android installer. Please try again."
+            }
+        }
+    }
+
+    fun startInAppDownload(result: AppUpdateResult.UpdateAvailable) {
+        if (!result.isDirectApk) {
+            AppLinks.openSafeHttpsUrl(context, result.releasePageUrl)
+            return
+        }
+        downloadJob?.cancel()
+        installHint = null
+        downloadJob = scope.launch {
+            downloadApkInApp(
+                context = context,
+                downloadUrl = result.downloadUrl,
+                version = result.latestVersion
+            ).collect { state ->
+                downloadState = state
+                if (state is ApkDownloadState.Completed) {
+                    triggerInstall(state.apkFile)
+                }
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -268,27 +324,205 @@ fun SettingsSheet(
                                         Text(
                                             text = result.releaseNotes,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
-                                            maxLines = 4
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.9f),
+                                            maxLines = 6
                                         )
                                     }
-                                    Button(
-                                        onClick = { AppLinks.openSafeHttpsUrl(context, result.downloadUrl) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(48.dp)
-                                            .testTag("download_update_button")
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Download,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            if (isBn) "আপডেট ডাউনলোড করুন (APK)" else "Download Update (APK)"
-                                        )
+                                    when (val dlState = downloadState) {
+                                        is ApkDownloadState.Idle -> {
+                                            Button(
+                                                onClick = { startInAppDownload(result) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(48.dp)
+                                                    .testTag("download_update_button")
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Download,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    if (isBn) "ডাউনলোড ও ইনস্টল করুন (APK)" else "Download & Install (APK)"
+                                                )
+                                            }
+                                        }
+
+                                        is ApkDownloadState.Downloading -> {
+                                            val hasTotal = dlState.totalBytes > 0L
+                                            val progress = if (hasTotal) {
+                                                (dlState.downloadedBytes.toFloat() / dlState.totalBytes.toFloat())
+                                                    .coerceIn(0f, 1f)
+                                            } else {
+                                                null
+                                            }
+                                            val percent = if (hasTotal) (progress!! * 100).toInt() else null
+
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = if (isBn) "আপডেট ডাউনলোড হচ্ছে..." else "Downloading update...",
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    )
+                                                    if (percent != null) {
+                                                        Text(
+                                                            text = "$percent%",
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
+                                                }
+
+                                                if (progress != null) {
+                                                    LinearProgressIndicator(
+                                                        progress = { progress },
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                                        strokeCap = StrokeCap.Round,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(8.dp)
+                                                            .clip(CircleShape)
+                                                            .testTag("download_progress_bar")
+                                                    )
+                                                } else {
+                                                    LinearProgressIndicator(
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        trackColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                                        strokeCap = StrokeCap.Round,
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(8.dp)
+                                                            .clip(CircleShape)
+                                                            .testTag("download_progress_bar")
+                                                    )
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val sizeText = if (hasTotal) {
+                                                        "${formatMegabytes(dlState.downloadedBytes)} / ${formatMegabytes(dlState.totalBytes)}"
+                                                    } else {
+                                                        formatMegabytes(dlState.downloadedBytes)
+                                                    }
+                                                    Text(
+                                                        text = sizeText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                                    )
+                                                    TextButton(
+                                                        onClick = {
+                                                            downloadJob?.cancel()
+                                                            downloadJob = null
+                                                            downloadState = ApkDownloadState.Idle
+                                                            installHint = null
+                                                        },
+                                                        modifier = Modifier
+                                                            .height(48.dp)
+                                                            .testTag("cancel_download_button")
+                                                    ) {
+                                                        Text(
+                                                            text = if (isBn) "বাতিল" else "Cancel",
+                                                            color = MaterialTheme.colorScheme.error,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        is ApkDownloadState.Completed -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isBn) {
+                                                        "ডাউনলোড সম্পন্ন! ইনস্টল করতে নিচের বাটনে ট্যাপ করুন।"
+                                                    } else {
+                                                        "Download complete! Tap below to install the update."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                                if (!installHint.isNullOrBlank()) {
+                                                    Text(
+                                                        text = installHint.orEmpty(),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = { triggerInstall(dlState.apkFile) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .testTag("install_update_button")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.SystemUpdate,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        if (isBn) "আপডেট ইনস্টল করুন" else "Install Update"
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        is ApkDownloadState.Failed -> {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = if (isBn) {
+                                                        "ডাউনলোড ব্যর্থ হয়েছে (${dlState.reason})। আবার চেষ্টা করুন।"
+                                                    } else {
+                                                        "Download failed (${dlState.reason}). Please retry."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                                Button(
+                                                    onClick = { startInAppDownload(result) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(48.dp)
+                                                        .testTag("retry_download_button")
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Download,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(
+                                                        if (isBn) "আবার ডাউনলোড করুন" else "Retry Download"
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -319,6 +553,10 @@ fun SettingsSheet(
                     OutlinedButton(
                         onClick = {
                             if (!checkingUpdate) {
+                                downloadJob?.cancel()
+                                downloadJob = null
+                                downloadState = ApkDownloadState.Idle
+                                installHint = null
                                 checkingUpdate = true
                                 updateResult = null
                                 scope.launch {
@@ -327,7 +565,7 @@ fun SettingsSheet(
                                 }
                             }
                         },
-                        enabled = !checkingUpdate,
+                        enabled = !checkingUpdate && downloadState !is ApkDownloadState.Downloading,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -637,3 +875,6 @@ private fun SettingsLinkRow(
         }
     }
 }
+
+private fun formatMegabytes(bytes: Long): String =
+    String.format(Locale.US, "%.1f MB", bytes.coerceAtLeast(0L) / (1024.0 * 1024.0))

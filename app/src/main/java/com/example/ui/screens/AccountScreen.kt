@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
@@ -87,17 +88,19 @@ import com.example.data.model.WorkerStatus
 import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
 import com.example.ui.components.GoogleSignInActionButton
-import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.ReportBugDialog
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.WorkerAvatar
 import com.example.ui.components.WorkerStatusBadge
+import com.example.util.AppLinks
+import com.example.util.fetchLatestApkDownloadUrl
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 @Composable
@@ -146,6 +149,7 @@ fun AccountScreen(
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showReportBugDialog by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var isSharingApp by remember { mutableStateOf(false) }
 
     val resolvedName = remember(userDisplayName, currentUser?.displayName) {
         userDisplayName?.takeIf { it.isNotBlank() }
@@ -230,12 +234,49 @@ fun AccountScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
+                    IconButton(
+                        onClick = {
+                            if (!isSharingApp) {
+                                isSharingApp = true
+                                scope.launch {
+                                    try {
+                                        val latestUrl = fetchLatestApkDownloadUrl()
+                                        AppLinks.shareAppDownloadLink(
+                                            context = context,
+                                            downloadUrl = latestUrl,
+                                            isBn = language == AppLanguage.BN
+                                        )
+                                    } finally {
+                                        isSharingApp = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isSharingApp,
+                        modifier = Modifier.testTag("share_app_button")
+                    ) {
+                        if (isSharingApp) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = if (language == AppLanguage.BN) {
+                                    "অ্যাপ ডাউনলোড লিংক শেয়ার করুন"
+                                } else {
+                                    "Share app download link"
+                                },
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     NotificationBellButton(
                         unreadCount = unreadNotificationsCount,
                         onClick = onOpenNotifications,
                         testTag = "account_notification_bell_button"
                     )
-                    LanguageTogglePill(language = language, onToggle = onToggleLanguage)
                 }
             }
         }
@@ -875,14 +916,14 @@ fun AccountScreen(
             }
         }
 
-        // Settings Button Card (updates, version, about, preferences)
+        // Settings Button Card (high contrast: updates, language, about, bug report)
         item {
             val isBn = language == AppLanguage.BN
             Surface(
                 onClick = { showSettingsSheet = true },
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("settings_button")
@@ -894,14 +935,14 @@ fun AccountScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(40.dp)
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(42.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Settings,
                                 contentDescription = if (isBn) "সেটিংস" else "Settings",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -909,8 +950,9 @@ fun AccountScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (isBn) "সেটিংস" else "Settings",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = if (isBn) {
@@ -919,13 +961,14 @@ fun AccountScreen(
                                 "Language, about & bug report"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
             }

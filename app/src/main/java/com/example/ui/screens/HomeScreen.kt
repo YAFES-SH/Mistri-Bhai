@@ -58,7 +58,6 @@ import com.example.data.model.UiState
 import com.example.data.model.WorkerProfile
 import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
-import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.MistriBhaiWordmark
 import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.WorkerCard
@@ -134,17 +133,11 @@ fun HomeScreen(
                         modifier = Modifier.padding(start = 50.dp)
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    NotificationBellButton(
-                        unreadCount = unreadNotificationsCount,
-                        onClick = onOpenNotifications,
-                        testTag = "home_notification_bell_button"
-                    )
-                    LanguageTogglePill(language = language, onToggle = onToggleLanguage)
-                }
+                NotificationBellButton(
+                    unreadCount = unreadNotificationsCount,
+                    onClick = onOpenNotifications,
+                    testTag = "home_notification_bell_button"
+                )
             }
         }
 

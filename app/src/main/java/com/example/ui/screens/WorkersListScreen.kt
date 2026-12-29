@@ -69,7 +69,6 @@ import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
 import com.example.ui.DirectoryFilter
 import com.example.ui.components.BanglaCountBadge
-import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.WorkerCard
 
 @Composable
@@ -147,7 +146,6 @@ fun WorkersListScreen(
                         BanglaCountBadge(count = count, language = language)
                     }
                 }
-                LanguageTogglePill(language = language, onToggle = onToggleLanguage)
             }
 
             // Full-width search input
