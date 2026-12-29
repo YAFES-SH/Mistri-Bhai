@@ -2,6 +2,20 @@
 
 All notable changes to **Mistri Bhai (মিস্ত্রি ভাই)** are documented in this file.
 
+## [1.0.1] - 2026-12-28
+
+### Added
+- **Settings** panel in the Profile tab with live **GitHub Releases update checker**, dynamic version display (`v1.0.1`), language & notification toggles, **About Mistri Bhai** dialog, source code & release history links, and quick **Report Bug** shortcut.
+- **Example / Demo Guide** sheet and helpful input placeholders inside the worker posting form.
+- Always-visible **`+880`** country code prefix on Phone and WhatsApp inputs (automatically normalizes pasted numbers and saves standard 11-digit BD format).
+- Faceless vector craftsman placeholder avatar (`img_mistri_avatar_placeholder`) when a worker has no uploaded photo.
+
+### Fixed & Improved
+- Fixed Google Sign-In profile picture syncing from Credential Manager (`profilePictureUri`) onto Firebase Auth with `providerData` fallback, `reload()` refresh, and high-res HTTPS loading.
+- Switched typography to multi-weight system SansSerif (**Noto Sans Bengali + Roboto**) so worker names and headings display true bold contrast.
+- Wrapped Visit charge, Experience, and Rating into three equal centered rounded cards and added rounded pill backgrounds for worker trade/location lines.
+- Replaced public **"Approved / অনুমোদিত"** badge and checkmark tick marks with clean star **Rating** badges.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added

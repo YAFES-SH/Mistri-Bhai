@@ -740,6 +740,8 @@ private fun MistriBhaiAppShell(
                                                     if (currentUser == null) showSignInSheet = true
                                                     else showNotificationsSheet = true
                                                 },
+                                                notificationsEnabled = notificationsEnabled,
+                                                onToggleNotifications = viewModel::setNotificationsEnabled,
                                                 modifier = contentModifier,
                                                 listState = accountListState
                                             )

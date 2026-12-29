@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
@@ -89,6 +90,7 @@ import com.example.ui.components.GoogleSignInActionButton
 import com.example.ui.components.LanguageTogglePill
 import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.ReportBugDialog
+import com.example.ui.components.SettingsSheet
 import com.example.ui.components.WorkerAvatar
 import com.example.ui.components.WorkerStatusBadge
 import com.google.firebase.Firebase
@@ -128,6 +130,8 @@ fun AccountScreen(
     onEnsurePhoto: (WorkerProfile) -> Unit,
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    onToggleNotifications: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -141,6 +145,7 @@ fun AccountScreen(
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showReportBugDialog by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
 
     val resolvedName = remember(userDisplayName, currentUser?.displayName) {
         userDisplayName?.takeIf { it.isNotBlank() }
@@ -870,18 +875,17 @@ fun AccountScreen(
             }
         }
 
-        // Report Bug / Suggest Feature Button Card
+        // Settings Button Card (updates, version, about, preferences)
         item {
+            val isBn = language == AppLanguage.BN
             Surface(
-                onClick = {
-                    if (currentUser == null) onRequireSignIn() else showReportBugDialog = true
-                },
+                onClick = { showSettingsSheet = true },
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("report_bug_button")
+                    .testTag("settings_button")
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -890,22 +894,30 @@ fun AccountScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.BugReport,
-                                contentDescription = s.reportBugBtn,
-                                tint = MaterialTheme.colorScheme.error,
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = if (isBn) "সেটিংস" else "Settings",
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(s.reportBugBtn, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            s.reportBugSubtitle,
+                            text = if (isBn) "সেটিংস" else "Settings",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (isBn) {
+                                "ভাষা, অ্যাপ সম্পর্কে ও বাগ রিপোর্ট"
+                            } else {
+                                "Language, about & bug report"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1072,6 +1084,19 @@ fun AccountScreen(
                     showReportBugDialog = false
                 }
             }
+        )
+    }
+
+    if (showSettingsSheet) {
+        SettingsSheet(
+            language = language,
+            notificationsEnabled = notificationsEnabled,
+            onToggleLanguage = onToggleLanguage,
+            onToggleNotifications = onToggleNotifications,
+            onOpenReportBug = {
+                if (currentUser == null) onRequireSignIn() else showReportBugDialog = true
+            },
+            onDismiss = { showSettingsSheet = false }
         )
     }
 }
