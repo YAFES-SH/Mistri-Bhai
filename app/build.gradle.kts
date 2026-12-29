@@ -16,8 +16,10 @@ android {
     applicationId = "com.aistudio.mistribhai.bdrxmp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 2
-    versionName = "1.0.1"
+    val overrideVersionName = providers.gradleProperty("appVersionName").orNull?.takeIf { it.isNotBlank() }
+    val overrideVersionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull()?.takeIf { it > 0 }
+    versionCode = overrideVersionCode ?: 10002
+    versionName = overrideVersionName ?: "1.0.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -49,8 +49,21 @@ jobs:
               ;;
           esac
           VERSION="${TAG#v}"
+          BASE_VERSION="${VERSION%%-*}"
+          BASE_VERSION="${BASE_VERSION%%+*}"
+          IFS='.' read -r MAJOR MINOR PATCH _ <<< "$BASE_VERSION"
+          MAJOR="${MAJOR//[^0-9]/}"; MAJOR="${MAJOR:-0}"
+          MINOR="${MINOR//[^0-9]/}"; MINOR="${MINOR:-0}"
+          PATCH="${PATCH//[^0-9]/}"; PATCH="${PATCH:-0}"
+          VERSION_CODE=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
+          if [ "$VERSION_CODE" -le 0 ]; then
+            echo "Error: Could not derive a positive versionCode from tag '$TAG'"
+            exit 1
+          fi
+          echo "Resolved tag=$TAG version=$VERSION version_code=$VERSION_CODE"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -108,21 +121,25 @@ jobs:
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION: ${{ steps.meta.outputs.version }}
+          VERSION_CODE: ${{ steps.meta.outputs.version_code }}
           GRADLE_CMD: ${{ steps.gradle_cmd.outputs.cmd }}
         run: |
           mkdir -p release-assets
           if [ -n "$RELEASE_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "Release signing secrets detected — building signed release APK."
+            echo "Release signing secrets detected — building signed release APK (v${VERSION}, code ${VERSION_CODE})."
             KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
             printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
             export KEYSTORE_PATH="$KEYSTORE_FILE"
-            "$GRADLE_CMD" assembleRelease --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs=-Xmx3g --stacktrace
+            "$GRADLE_CMD" assembleRelease \
+              -PappVersionName="$VERSION" \
+              -PappVersionCode="$VERSION_CODE" \
+              --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs=-Xmx3g --stacktrace
             rm -f "$KEYSTORE_FILE"
             APK_SRC="app/build/outputs/apk/release/app-release.apk"
             APK_NAME="MistriBhai-${VERSION}.apk"
             BUILD_TYPE="Signed Release"
           else
-            echo "No release signing secrets found — building installable debug APK."
+            echo "No release signing secrets found — building installable debug APK (v${VERSION}, code ${VERSION_CODE})."
             if [ ! -f debug.keystore ]; then
               keytool -genkeypair -v \
                 -keystore debug.keystore \
@@ -134,7 +151,10 @@ jobs:
                 -validity 10000 \
                 -dname "CN=Android Debug,O=MistriBhai,C=BD"
             fi
-            "$GRADLE_CMD" assembleDebug --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs=-Xmx3g --stacktrace
+            "$GRADLE_CMD" assembleDebug \
+              -PappVersionName="$VERSION" \
+              -PappVersionCode="$VERSION_CODE" \
+              --no-daemon --no-configuration-cache -Dorg.gradle.jvmargs=-Xmx3g --stacktrace
             APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
             APK_NAME="MistriBhai-${VERSION}-debug.apk"
             BUILD_TYPE="Debug Preview"
