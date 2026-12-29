@@ -91,7 +91,6 @@ fun SettingsSheet(
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val currentVersion = BuildConfig.VERSION_NAME
-    val versionCode = BuildConfig.VERSION_CODE
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -164,12 +163,12 @@ fun SettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val previewPainter = if (LocalInspectionMode.current) {
-                            painterResource(R.drawable.img_mistri_avatar_placeholder)
+                            painterResource(R.drawable.ic_mistri_brand_fg)
                         } else {
                             null
                         }
                         AsyncImage(
-                            model = R.drawable.img_mistri_avatar_placeholder,
+                            model = R.drawable.ic_mistri_brand_fg,
                             contentDescription = "Mistri Bhai",
                             placeholder = previewPainter,
                             error = previewPainter,
@@ -187,9 +186,9 @@ fun SettingsSheet(
                             )
                             Text(
                                 text = if (isBn) {
-                                    "ভার্সন v$currentVersion (বিল্ড $versionCode)"
+                                    "ভার্সন v$currentVersion"
                                 } else {
-                                    "Version v$currentVersion (build $versionCode)"
+                                    "Version v$currentVersion"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -204,7 +203,9 @@ fun SettingsSheet(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                     }
@@ -547,9 +548,9 @@ fun SettingsSheet(
                     )
                     Text(
                         text = if (isBn) {
-                            "• ভার্সন: v$currentVersion (বিল্ড $versionCode)\n• প্রাইভেসি: কোনো GPS ট্র্যাকিং, NID, কল বা স্টোরেজ পারমিশন নেই\n• লাইসেন্স: MIT Open Source License\n• ডেভেলপার: Yafesh (GitHub: Yafesh-sh)"
+                            "• ভার্সন: v$currentVersion\n• প্রাইভেসি: কোনো GPS ট্র্যাকিং, NID, কল বা স্টোরেজ পারমিশন নেই\n• লাইসেন্স: MIT Open Source License\n• ডেভেলপার: Yafesh (GitHub: Yafesh-sh)"
                         } else {
-                            "• Version: v$currentVersion (build $versionCode)\n• Privacy: Zero GPS tracking, zero NID, zero call/storage permissions\n• License: MIT Open Source License\n• Developer: Yafesh (GitHub: Yafesh-sh)"
+                            "• Version: v$currentVersion\n• Privacy: Zero GPS tracking, zero NID, zero call/storage permissions\n• License: MIT Open Source License\n• Developer: Yafesh (GitHub: Yafesh-sh)"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
