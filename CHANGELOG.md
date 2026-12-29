@@ -2,6 +2,20 @@
 
 All notable changes to **Mistri Bhai (মিস্ত্রি ভাই)** are documented in this file.
 
+## [1.0.2] - 2026-12-29
+
+### Added
+- **In-app APK updater** with live download progress bar (percentage, MB progress, cancel & retry) and direct Android installer launch without opening the browser.
+- **Share button** at the top of the Profile tab to share the latest release download link.
+- **Automatic release versioning** in GitHub Actions so every release tag stamps the matching `versionName` and strictly increasing `versionCode` into the APK.
+
+### Fixed & Improved
+- Fixed installed APK version staying at `v1.0.1` instead of updating to match the release tag.
+- Boosted contrast on the **Settings** card in the Profile tab with bilingual subtitle (`ভাষা, অ্যাপ সম্পর্কে ও বাগ রিপোর্ট` / `Language, about & bug report`).
+- Stripped raw Markdown `#` and `*` symbols from in-app update release notes and placed real release changes at the top of the release page.
+- Removed language toggle pills from all tabs so app language is managed cleanly in **Settings**.
+- Removed duplicate Report Bug card from the Profile tab (available inside Settings), removed `(build N)` suffix, and replaced the Settings header icon with the Mistri Bhai app icon.
+
 ## [1.0.1] - 2026-12-28
 
 ### Added

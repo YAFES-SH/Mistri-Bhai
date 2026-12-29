@@ -247,12 +247,20 @@ internal fun stripMarkdownReleaseNotes(raw: String): String {
         .mapNotNull { line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return@mapNotNull null
-            // Drop redundant release title headings like "## Mistri Bhai v1.0.2"
+            // Drop redundant release title / section wrapper lines
             if (trimmed.startsWith("## ") && trimmed.contains("Mistri Bhai", ignoreCase = true)) {
                 return@mapNotNull null
             }
-            // Drop fenced code blocks & separator lines
-            if (trimmed.startsWith("```") || trimmed == "---") return@mapNotNull null
+            if (trimmed.equals("### What's Changed", ignoreCase = true)) {
+                return@mapNotNull null
+            }
+            // Drop fenced code blocks, HTML details wrappers & separator lines
+            if (trimmed.startsWith("```") || trimmed == "---" ||
+                trimmed.startsWith("<details") || trimmed.startsWith("</details") ||
+                trimmed.startsWith("<summary")
+            ) {
+                return@mapNotNull null
+            }
             var out = trimmed
                 .replace(Regex("^#{1,6}\\s+"), "")
                 .replace(Regex("^[-*]\\s+"), "• ")
@@ -266,7 +274,7 @@ internal fun stripMarkdownReleaseNotes(raw: String): String {
                 .trim()
             if (out.isEmpty()) null else out
         }
-    return cleanedLines.take(5).joinToString("\n").take(260)
+    return cleanedLines.take(7).joinToString("\n").take(400)
 }
 
 private fun fetchLatestReleaseJson(): JSONObject? {

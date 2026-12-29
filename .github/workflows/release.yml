@@ -28,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Resolve release tag & version
         id: meta
@@ -180,28 +182,77 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
           APK_NAME: ${{ steps.build.outputs.apk_name }}
           BUILD_TYPE: ${{ steps.build.outputs.build_type }}
+          REPO: ${{ github.repository }}
         run: |
-          cat <<EOF > release-notes.md
-          ## Mistri Bhai (মিস্ত্রি ভাই) ${TAG}
+          # Find the previous release tag (if any) to list commits & compare link
+          PREV_TAG="$(git tag --list 'v[0-9]*' --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)"
 
-          **Build type:** ${BUILD_TYPE} · **Requirements:** Android 7.0+ (API 24+)
+          # Extract the matching section from CHANGELOG.md (e.g. "## [1.0.2] - ...")
+          CHANGELOG_SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_SECTION="$(awk -v ver="$VERSION" '
+              BEGIN { in_sec = 0 }
+              /^## \[/ {
+                if (in_sec) exit
+                if (index($0, "## [" ver "]") == 1) { in_sec = 1; next }
+              }
+              in_sec {
+                # Demote headings by one level so they nest cleanly under "### What'\''s Changed"
+                sub(/^### /, "#### ")
+                print
+              }
+            ' CHANGELOG.md | sed '/./,$!d')"
+          fi
 
-          ### Download & Install
-          1. Download **\`${APK_NAME}\`** from the **Assets** section below.
-          2. Open the downloaded \`.apk\` file on your Android phone (allow *Install unknown apps* if prompted).
-          3. *(Optional)* Verify file integrity using \`${APK_NAME}.sha256\` or \`SHA256SUMS-${VERSION}.txt\`:
-             \`\`\`bash
-             sha256sum -c ${APK_NAME}.sha256
-             \`\`\`
+          # Collect git commit messages since the previous tag
+          COMMIT_LIST=""
+          if [ -n "$PREV_TAG" ]; then
+            COMMIT_LIST="$(git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:'- %s' 2>/dev/null || true)"
+          else
+            COMMIT_LIST="$(git log -n 15 --no-merges --pretty=format:'- %s' 2>/dev/null || true)"
+          fi
 
-          ### Highlights
-          - Privacy-first: **zero GPS**, **zero NID**, **zero broad storage**, and **zero call permissions**
-          - Bilingual **Bangla & English** UI with **Banglish** search across all 8 divisions, 64 districts & 500+ upazilas
-          - Runs 100% on the free **Firebase Spark** tier (Firestore + Google Sign-In)
-          - Real-time in-app & device notifications, worker profile studio, verified reviews, bug reporting & admin moderation
+          {
+            echo "## Mistri Bhai (মিস্ত্রি ভাই) ${TAG}"
+            echo ""
+            echo "### What's Changed"
+            if [ -n "$CHANGELOG_SECTION" ]; then
+              printf '%s\n' "$CHANGELOG_SECTION"
+              if [ -n "$COMMIT_LIST" ]; then
+                echo ""
+                echo "<details>"
+                echo "<summary>Commits in this release</summary>"
+                echo ""
+                printf '%s\n' "$COMMIT_LIST"
+                echo ""
+                echo "</details>"
+              fi
+            elif [ -n "$COMMIT_LIST" ]; then
+              printf '%s\n' "$COMMIT_LIST"
+            else
+              echo "- Maintenance updates and improvements."
+            fi
+            echo ""
+            echo "### Download & Install"
+            echo "1. Download **\`${APK_NAME}\`** from the **Assets** section below."
+            echo "2. Open the downloaded \`.apk\` file on your Android phone (allow *Install unknown apps* if prompted)."
+            echo "3. *(Optional)* Verify file integrity using \`${APK_NAME}.sha256\` or \`SHA256SUMS-${VERSION}.txt\`:"
+            echo "   \`\`\`bash"
+            echo "   sha256sum -c ${APK_NAME}.sha256"
+            echo "   \`\`\`"
+            echo ""
+            echo "**Build type:** ${BUILD_TYPE} · **Requirements:** Android 7.0+ (API 24+)"
+            if [ -n "$PREV_TAG" ]; then
+              echo ""
+              echo "**Full Changelog:** https://github.com/${REPO}/compare/${PREV_TAG}...${TAG}"
+            fi
+            echo ""
+            echo "See [\`CHANGELOG.md\`](https://github.com/${REPO}/blob/main/CHANGELOG.md) for full release history."
+          } > release-notes.md
 
-          See [\`CHANGELOG.md\`](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for full details.
-          EOF
+          echo "---- Generated release-notes.md ----"
+          cat release-notes.md
+          echo "------------------------------------"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -210,7 +261,7 @@ jobs:
           name: Mistri Bhai ${{ steps.meta.outputs.tag }}
           body_path: release-notes.md
           prerelease: ${{ inputs.prerelease || false }}
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             release-assets/*.apk
             release-assets/*.sha256
