@@ -53,9 +53,9 @@ private fun buildTypography(primaryFont: FontFamily, latinFont: FontFamily): Typ
     ),
     headlineSmall = TextStyle(
         fontFamily = primaryFont,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 21.sp,
-        lineHeight = 28.sp
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 29.sp
     ),
     titleLarge = TextStyle(
         fontFamily = primaryFont,
@@ -113,9 +113,10 @@ private fun buildTypography(primaryFont: FontFamily, latinFont: FontFamily): Typ
     )
 )
 
-// Pre-allocated singletons — zero object allocation on recomposition or language switch
-val BanglaAppTypography: Typography = buildTypography(HindSiliguriFontFamily, PoppinsFontFamily)
-val EnglishAppTypography: Typography = buildTypography(PoppinsFontFamily, PoppinsFontFamily)
+// Pre-allocated singletons — system SansSerif pairs real multi-weight Noto Sans Bengali & Roboto
+// so Bold/SemiBold titles and worker names contrast clearly against Regular body text.
+val BanglaAppTypography: Typography = buildTypography(FontFamily.SansSerif, FontFamily.SansSerif)
+val EnglishAppTypography: Typography = buildTypography(FontFamily.SansSerif, FontFamily.SansSerif)
 
 fun typographyFor(language: AppLanguage): Typography =
     if (language == AppLanguage.BN) BanglaAppTypography else EnglishAppTypography

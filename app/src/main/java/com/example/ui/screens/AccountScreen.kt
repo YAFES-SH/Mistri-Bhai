@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,11 +69,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.auth.performSignOut
+import com.example.data.auth.resolveFirebasePhotoUrl
 import com.example.data.model.AppFeedback
 import com.example.data.model.FeedbackStatus
 import com.example.data.model.FeedbackType
@@ -88,7 +91,12 @@ import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.ReportBugDialog
 import com.example.ui.components.WorkerAvatar
 import com.example.ui.components.WorkerStatusBadge
+import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 
 @Composable
 fun AccountScreen(
@@ -138,6 +146,55 @@ fun AccountScreen(
         userDisplayName?.takeIf { it.isNotBlank() }
             ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
             ?: "Mistri User"
+    }
+
+    var resolvedPhotoUrl by remember(currentUser?.uid) {
+        mutableStateOf(resolveFirebasePhotoUrl(currentUser))
+    }
+    LaunchedEffect(currentUser?.uid, currentUser?.photoUrl) {
+        val user = currentUser ?: run {
+            resolvedPhotoUrl = null
+            return@LaunchedEffect
+        }
+        val immediate = resolveFirebasePhotoUrl(user)
+        if (immediate != null) {
+            resolvedPhotoUrl = immediate
+            if (user.photoUrl == null) {
+                try {
+                    user.updateProfile(
+                        userProfileChangeRequest { photoUri = Uri.parse(immediate) }
+                    ).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Display still works using providerData URL even if sync fails offline
+                }
+            }
+            return@LaunchedEffect
+        }
+        try {
+            user.reload().await()
+            val refreshedUser = Firebase.auth.currentUser
+            val refreshedUrl = resolveFirebasePhotoUrl(refreshedUser)
+            if (refreshedUrl != null) {
+                resolvedPhotoUrl = refreshedUrl
+                if (refreshedUser != null && refreshedUser.photoUrl == null) {
+                    try {
+                        refreshedUser.updateProfile(
+                            userProfileChangeRequest { photoUri = Uri.parse(refreshedUrl) }
+                        ).await()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Display still works using refreshed URL
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("AccountScreen", "Failed to reload FirebaseUser for photoUrl: ${e.message}")
+        }
     }
 
     // Zero-permission Android Photo Picker
@@ -247,12 +304,12 @@ fun AccountScreen(
         } else {
             // Signed-in User Card with Google profile photo, editable display name & red logout button
             item {
-                val googlePhotoRequest = remember(context, currentUser.photoUrl) {
-                    currentUser.photoUrl?.let { uri ->
+                val googlePhotoRequest = remember(context, resolvedPhotoUrl) {
+                    resolvedPhotoUrl?.let { url ->
                         ImageRequest.Builder(context)
-                            .data(uri)
-                            .size(160)
-                            .crossfade(120)
+                            .data(url)
+                            .size(256)
+                            .crossfade(160)
                             .build()
                     }
                 }
@@ -286,6 +343,12 @@ fun AccountScreen(
                                             model = googlePhotoRequest,
                                             contentDescription = resolvedName,
                                             contentScale = ContentScale.Crop,
+                                            onError = { state ->
+                                                Log.w(
+                                                    "AccountScreen",
+                                                    "Failed to load Google profile picture: ${state.result.throwable.message}"
+                                                )
+                                            },
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .clip(CircleShape)
@@ -433,14 +496,23 @@ fun AccountScreen(
                                             size = 76.dp
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(worker.name, style = MaterialTheme.typography.titleLarge)
+                                            Text(
+                                                text = worker.name,
+                                                style = MaterialTheme.typography.titleLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
                                             Text(
                                                 "${cat.label(language)} • ${area.label(language)}",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Spacer(Modifier.height(6.dp))
-                                            WorkerStatusBadge(status = worker.workerStatus, language = language)
+                                            WorkerStatusBadge(
+                                                status = worker.workerStatus,
+                                                language = language,
+                                                rating = worker.avgRating
+                                            )
                                         }
                                     }
 

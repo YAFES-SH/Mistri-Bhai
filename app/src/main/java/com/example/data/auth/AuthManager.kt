@@ -3,6 +3,7 @@ package com.example.data.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.Uri
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -14,8 +15,10 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -61,8 +64,8 @@ fun attemptAutoSignIn(
         try {
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                signInWithGoogleCredential(googleCredential)
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -100,8 +103,8 @@ fun onGoogleSignInClicked(
         try {
             val credential = credentialManager.getCredential(activity, request).credential
             if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                signInWithGoogleCredential(googleCredential)
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type")
@@ -135,6 +138,60 @@ fun performSignOut(
             }
         }
     }
+}
+
+private suspend fun signInWithGoogleCredential(googleCredential: GoogleIdTokenCredential) {
+    val authResult = Firebase.auth
+        .signInWithCredential(GoogleAuthProvider.getCredential(googleCredential.idToken, null))
+        .await()
+    val user = authResult.user ?: Firebase.auth.currentUser ?: return
+    val candidateUrl = normalizeGooglePhotoUrl(googleCredential.profilePictureUri)
+        ?: resolveFirebasePhotoUrl(user)
+    val candidateUri = candidateUrl?.let { Uri.parse(it) }
+    val needsPhotoSync = candidateUri != null &&
+        normalizeGooglePhotoUrl(user.photoUrl) != candidateUrl
+    val needsNameSync = user.displayName.isNullOrBlank() &&
+        !googleCredential.displayName.isNullOrBlank()
+
+    if (needsPhotoSync || needsNameSync) {
+        try {
+            val request = userProfileChangeRequest {
+                if (needsPhotoSync) photoUri = candidateUri
+                if (needsNameSync) displayName = googleCredential.displayName
+            }
+            user.updateProfile(request).await()
+            user.reload().await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Auth", "Failed to sync Google profile photo/name: ${e.message}")
+        }
+    }
+}
+
+fun normalizeGooglePhotoUrl(raw: Uri?): String? = normalizeGooglePhotoUrl(raw?.toString())
+
+fun normalizeGooglePhotoUrl(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val httpsUrl = if (trimmed.startsWith("http://", ignoreCase = true)) {
+        "https://" + trimmed.substring(7)
+    } else {
+        trimmed
+    }
+    return if (httpsUrl.contains("googleusercontent.com", ignoreCase = true) && httpsUrl.contains("=s")) {
+        httpsUrl.replace(Regex("=s\\d+(?=-|$)"), "=s256")
+    } else {
+        httpsUrl
+    }
+}
+
+fun resolveFirebasePhotoUrl(user: FirebaseUser?): String? {
+    if (user == null) return null
+    return normalizeGooglePhotoUrl(user.photoUrl)
+        ?: user.providerData
+            .asSequence()
+            .mapNotNull { normalizeGooglePhotoUrl(it.photoUrl) }
+            .firstOrNull()
 }
 
 private fun resolveDefaultWebClientId(context: Context): String? = try {

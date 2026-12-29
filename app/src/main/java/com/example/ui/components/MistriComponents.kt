@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.WorkHistory
 import androidx.compose.material3.Button
@@ -72,12 +71,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.auth.onGoogleSignInClicked
 import com.example.data.model.BangladeshLocations
 import com.example.data.model.MistriCatalog
@@ -169,11 +172,18 @@ fun WorkerAvatar(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                Icon(
-                    imageVector = cat.icon,
+                val previewPainter = if (LocalInspectionMode.current) {
+                    painterResource(R.drawable.img_mistri_avatar_placeholder)
+                } else {
+                    null
+                }
+                AsyncImage(
+                    model = R.drawable.img_mistri_avatar_placeholder,
                     contentDescription = worker.name,
-                    tint = cat.accent,
-                    modifier = Modifier.size(size * 0.46f)
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
         }
@@ -237,15 +247,21 @@ fun AvailabilityBadge(
 @Composable
 fun WorkerStatusBadge(
     status: WorkerStatus,
-    language: AppLanguage
+    language: AppLanguage,
+    rating: Double = 0.0
 ) {
     val s = stringsFor(language)
+    val ratingText = if (rating > 0.0) {
+        "${s.approvedBadge} ${rating.formatRating(language)}"
+    } else {
+        s.approvedBadge
+    }
     val (bg, fg, icon, text) = when (status) {
         WorkerStatus.APPROVED -> Quad(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.primary,
-            Icons.Rounded.Verified,
-            s.approvedBadge
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+            Icons.Rounded.Star,
+            ratingText
         )
         WorkerStatus.PENDING -> Quad(
             MaterialTheme.colorScheme.secondaryContainer,
@@ -338,52 +354,46 @@ fun WorkerCard(
                         showStatusDot = true
                     )
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            text = worker.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         ) {
-                            Text(
-                                text = worker.name,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            if (worker.workerStatus == WorkerStatus.APPROVED) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = s.approvedBadge,
+                                    Icons.Rounded.LocationCity,
+                                    contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                val dist = remember(area.districtId) { BangladeshLocations.districtById(area.districtId) }
+                                val areaDisplay = remember(area, dist, language) {
+                                    val a = area.label(language)
+                                    val d = dist.label(language)
+                                    if (a.contains(d)) a else "$a, $d"
+                                }
+                                Text(
+                                    text = areaDisplay,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.LocationCity,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            val dist = remember(area.districtId) { BangladeshLocations.districtById(area.districtId) }
-                            val areaDisplay = remember(area, dist, language) {
-                                val a = area.label(language)
-                                val d = dist.label(language)
-                                if (a.contains(d)) a else "$a, $d"
-                            }
-                            Text(
-                                text = areaDisplay,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
@@ -868,7 +878,7 @@ fun SignInPromptSheet(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.Rounded.Verified,
+                        Icons.Rounded.AccountCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp)
