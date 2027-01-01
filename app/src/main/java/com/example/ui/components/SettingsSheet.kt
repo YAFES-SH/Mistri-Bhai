@@ -20,15 +20,13 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,6 +98,7 @@ fun SettingsSheet(
     var downloadState by remember { mutableStateOf<ApkDownloadState>(ApkDownloadState.Idle) }
     var downloadJob by remember { mutableStateOf<Job?>(null) }
     var installHint by remember { mutableStateOf<String?>(null) }
+    var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val currentVersion = BuildConfig.VERSION_NAME
@@ -689,39 +688,13 @@ fun SettingsSheet(
             ) {
                 Column {
                     SettingsLinkRow(
-                        icon = Icons.Rounded.Info,
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        tint = MaterialTheme.colorScheme.primary,
-                        title = if (isBn) "অ্যাপ সম্পর্কে" else "About Mistri Bhai",
-                        subtitle = if (isBn) "উদ্দেশ্য, প্রাইভেসি ও লাইসেন্স তথ্য" else "Mission, privacy & license",
-                        testTag = "settings_about_row",
-                        onClick = { showAboutDialog = true }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    SettingsLinkRow(
-                        icon = Icons.Rounded.Code,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        title = if (isBn) "সোর্স কোড (GitHub)" else "Source Code (GitHub)",
-                        subtitle = "Yafesh-sh/Mistri-Bhai",
-                        testTag = "settings_github_row",
-                        onClick = { AppLinks.openSafeHttpsUrl(context, AppLinks.GITHUB_REPO_URL) }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                    )
-                    SettingsLinkRow(
-                        icon = Icons.Rounded.History,
+                        icon = Icons.Rounded.NewReleases,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                        title = if (isBn) "সব রিলিজ দেখুন" else "All Releases",
-                        subtitle = if (isBn) "পুরোনো ও নতুন ভার্সন ডাউনলোড" else "Browse release notes & APKs",
-                        testTag = "settings_releases_row",
-                        onClick = { AppLinks.openSafeHttpsUrl(context, AppLinks.GITHUB_RELEASES_URL) }
+                        title = if (isBn) "নতুন কী এসেছে?" else "What's New?",
+                        subtitle = if (isBn) "আপডেট ও ঠিক করা সমস্যার তালিকা" else "What's updated & fixed",
+                        testTag = "settings_whats_new_row",
+                        onClick = { showWhatsNewSheet = true }
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 14.dp),
@@ -738,6 +711,19 @@ fun SettingsSheet(
                             onDismiss()
                             onOpenReportBug()
                         }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                    SettingsLinkRow(
+                        icon = Icons.Rounded.Info,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        tint = MaterialTheme.colorScheme.primary,
+                        title = if (isBn) "অ্যাপ সম্পর্কে" else "About Mistri Bhai",
+                        subtitle = if (isBn) "উদ্দেশ্য ও লাইসেন্স তথ্য" else "Mission & license",
+                        testTag = "settings_about_row",
+                        onClick = { showAboutDialog = true }
                     )
                 }
             }
@@ -758,51 +744,17 @@ fun SettingsSheet(
         }
     }
 
+    if (showWhatsNewSheet) {
+        WhatsNewSheet(
+            language = language,
+            onDismiss = { showWhatsNewSheet = false }
+        )
+    }
+
     if (showAboutDialog) {
-        AlertDialog(
-            onDismissRequest = { showAboutDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            title = {
-                Text(
-                    text = if (isBn) "মিস্ত্রি ভাই সম্পর্কে" else "About Mistri Bhai",
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (isBn) {
-                            "মিস্ত্রি ভাই (Mistri Bhai) একটি সম্পূর্ণ ফ্রি ও ওপেন-সোর্স Android অ্যাপ, যা বাংলাদেশের ৮ বিভাগ, ৬৪ জেলা ও ৫০০+ উপজেলা/থানায় বিশ্বস্ত স্থানীয় মিস্ত্রি খুঁজে পেতে সাহায্য করে।"
-                        } else {
-                            "Mistri Bhai is a 100% free, open-source Android app connecting households across all 8 divisions, 64 districts, and 500+ upazilas of Bangladesh with trusted local tradespeople."
-                        },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = if (isBn) {
-                            "• ভার্সন: v$currentVersion\n• প্রাইভেসি: কোনো GPS ট্র্যাকিং, NID, কল বা স্টোরেজ পারমিশন নেই\n• লাইসেন্স: MIT Open Source License\n• ডেভেলপার: Yafesh (GitHub: Yafesh-sh)"
-                        } else {
-                            "• Version: v$currentVersion\n• Privacy: Zero GPS tracking, zero NID, zero call/storage permissions\n• License: MIT Open Source License\n• Developer: Yafesh (GitHub: Yafesh-sh)"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { showAboutDialog = false },
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Text(if (isBn) "ঠিক আছে" else "OK")
-                }
-            }
+        AboutMistriSheet(
+            language = language,
+            onDismiss = { showAboutDialog = false }
         )
     }
 }

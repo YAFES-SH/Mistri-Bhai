@@ -24,6 +24,7 @@ object AppLinks {
     const val GITHUB_RELEASES_URL = "https://github.com/Yafesh-sh/Mistri-Bhai/releases"
     const val GITHUB_LATEST_RELEASE_PAGE = "https://github.com/Yafesh-sh/Mistri-Bhai/releases/latest"
     const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/Yafesh-sh/Mistri-Bhai/releases/latest"
+    const val GITHUB_RELEASE_BY_TAG_API = "https://api.github.com/repos/Yafesh-sh/Mistri-Bhai/releases/tags/"
 
     fun openSafeHttpsUrl(context: Context, rawUrl: String): Boolean {
         val trimmed = rawUrl.trim()
@@ -89,6 +90,67 @@ enum class InstallLaunchResult {
     LAUNCHED,
     NEEDS_UNKNOWN_SOURCES_PERMISSION,
     FAILED
+}
+
+data class ReleaseEntry(
+    val version: String,
+    val title: String,
+    val publishedDate: String,
+    val lines: List<String>,
+    val htmlUrl: String,
+    val isNewUpdate: Boolean = false
+)
+
+sealed class ReleasesFeedState {
+    data object Loading : ReleasesFeedState()
+    data class Success(val releases: List<ReleaseEntry>) : ReleasesFeedState()
+    data class Error(val reason: String) : ReleasesFeedState()
+}
+
+suspend fun fetchCurrentAndLatestReleases(currentVersion: String): ReleasesFeedState = withContext(Dispatchers.IO) {
+    try {
+        val latestJson = fetchReleaseJson(AppLinks.GITHUB_LATEST_RELEASE_API)
+        val latestEntry = latestJson?.toReleaseEntry(isNewUpdate = false)
+
+        val results = buildList {
+            if (latestEntry != null && isRemoteVersionNewer(latestEntry.version, currentVersion)) {
+                // Suggested new version (not yet installed)
+                add(latestEntry.copy(isNewUpdate = true))
+                // Also fetch the currently installed version's release notes directly
+                val cleanCurrentTag = currentVersion.trim().removePrefix("v").removePrefix("V")
+                val currentJson = fetchReleaseJson("${AppLinks.GITHUB_RELEASE_BY_TAG_API}v$cleanCurrentTag")
+                    ?: fetchReleaseJson("${AppLinks.GITHUB_RELEASE_BY_TAG_API}$cleanCurrentTag")
+                currentJson?.toReleaseEntry(isNewUpdate = false)?.let { add(it) }
+            } else if (latestEntry != null && latestEntry.version.equals(currentVersion.trim().removePrefix("v").removePrefix("V"), ignoreCase = true)) {
+                // Latest release is the currently installed version
+                add(latestEntry)
+            } else {
+                // Current version may differ from latest (e.g. local/newer build): look up exact tag
+                val cleanCurrentTag = currentVersion.trim().removePrefix("v").removePrefix("V")
+                val currentJson = fetchReleaseJson("${AppLinks.GITHUB_RELEASE_BY_TAG_API}v$cleanCurrentTag")
+                    ?: fetchReleaseJson("${AppLinks.GITHUB_RELEASE_BY_TAG_API}$cleanCurrentTag")
+                currentJson?.toReleaseEntry(isNewUpdate = false)?.let { add(it) }
+            }
+        }
+        ReleasesFeedState.Success(results)
+    } catch (e: Exception) {
+        ReleasesFeedState.Error(e.localizedMessage ?: "Network error")
+    }
+}
+
+private fun JSONObject.toReleaseEntry(isNewUpdate: Boolean): ReleaseEntry? {
+    if (optBoolean("draft", false)) return null
+    val rawTag = optString("tag_name").trim()
+    if (rawTag.isBlank()) return null
+    val version = rawTag.removePrefix("v").removePrefix("V")
+    return ReleaseEntry(
+        version = version,
+        title = optString("name").trim().ifBlank { "v$version" },
+        publishedDate = optString("published_at").trim().take(10),
+        lines = cleanMarkdownLines(optString("body")),
+        htmlUrl = optString("html_url").trim().ifBlank { AppLinks.GITHUB_RELEASES_URL },
+        isNewUpdate = isNewUpdate
+    )
 }
 
 suspend fun fetchLatestApkDownloadUrl(fallbackUrl: String = AppLinks.GITHUB_LATEST_RELEASE_PAGE): String =
@@ -239,29 +301,31 @@ fun installDownloadedApk(context: Context, apkFile: File): InstallLaunchResult {
     }
 }
 
-internal fun stripMarkdownReleaseNotes(raw: String): String {
-    if (raw.isBlank()) return ""
-    val cleanedLines = raw
+internal fun stripMarkdownReleaseNotes(raw: String): String =
+    cleanMarkdownLines(raw).take(7).joinToString("\n").take(400)
+
+internal fun cleanMarkdownLines(raw: String): List<String> {
+    if (raw.isBlank()) return emptyList()
+    return raw
         .replace("\r\n", "\n")
         .split("\n")
         .mapNotNull { line ->
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return@mapNotNull null
-            // Drop redundant release title / section wrapper lines
             if (trimmed.startsWith("## ") && trimmed.contains("Mistri Bhai", ignoreCase = true)) {
                 return@mapNotNull null
             }
             if (trimmed.equals("### What's Changed", ignoreCase = true)) {
                 return@mapNotNull null
             }
-            // Drop fenced code blocks, HTML details wrappers & separator lines
             if (trimmed.startsWith("```") || trimmed == "---" ||
                 trimmed.startsWith("<details") || trimmed.startsWith("</details") ||
-                trimmed.startsWith("<summary")
+                trimmed.startsWith("<summary") || trimmed.startsWith("**Full Changelog**") ||
+                trimmed.startsWith("Full Changelog:")
             ) {
                 return@mapNotNull null
             }
-            var out = trimmed
+            val out = trimmed
                 .replace(Regex("^#{1,6}\\s+"), "")
                 .replace(Regex("^[-*]\\s+"), "• ")
                 .replace(Regex("\\[([^\\]]+)]\\([^)]+\\)"), "$1")
@@ -274,13 +338,15 @@ internal fun stripMarkdownReleaseNotes(raw: String): String {
                 .trim()
             if (out.isEmpty()) null else out
         }
-    return cleanedLines.take(7).joinToString("\n").take(400)
 }
 
-private fun fetchLatestReleaseJson(): JSONObject? {
+private fun fetchLatestReleaseJson(): JSONObject? =
+    fetchReleaseJson(AppLinks.GITHUB_LATEST_RELEASE_API)
+
+private fun fetchReleaseJson(endpointUrl: String): JSONObject? {
     var connection: HttpURLConnection? = null
     return try {
-        connection = (URL(AppLinks.GITHUB_LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+        connection = (URL(endpointUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 10_000
             readTimeout = 10_000
