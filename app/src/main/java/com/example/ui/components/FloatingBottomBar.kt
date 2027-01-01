@@ -40,9 +40,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.MistriMotion
+import com.example.ui.theme.performLightTap
 
 data class FloatingNavItem(
     val id: String,
@@ -70,13 +73,12 @@ fun FloatingBottomBar(
         items.indexOfFirst { it.selected }.coerceAtLeast(0)
     }
 
+    val view = LocalView.current
+
     // Fallback spring when used standalone; otherwise shares the exact spring with the tab stack.
     val localAnimatedIndex = animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.90f,
-            stiffness = 440f
-        ),
+        animationSpec = MistriMotion.TabSpring,
         label = "ios_nav_pill_index"
     )
 
@@ -160,7 +162,10 @@ fun FloatingBottomBar(
                                 .clickable(
                                     interactionSource = interactionSource,
                                     indication = null,
-                                    onClick = item.onClick
+                                    onClick = {
+                                        view.performLightTap()
+                                        item.onClick()
+                                    }
                                 )
                                 .testTag(item.testTag),
                             contentAlignment = Alignment.Center

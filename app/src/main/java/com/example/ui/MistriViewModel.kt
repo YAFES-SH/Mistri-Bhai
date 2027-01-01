@@ -3,6 +3,10 @@ package com.example.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.MistriRepository
@@ -39,12 +43,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class DirectoryFilter(
     val categoryId: String? = null,
@@ -95,8 +102,18 @@ class MistriViewModel(
     private val _isBusy = MutableStateFlow(false)
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
-    private val _photoBitmaps = MutableStateFlow<Map<String, Bitmap>>(emptyMap())
-    val photoBitmaps: StateFlow<Map<String, Bitmap>> = _photoBitmaps.asStateFlow()
+    private val _workersLimit = MutableStateFlow(MistriRepository.DEFAULT_WORKERS_PAGE_SIZE)
+    private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore: StateFlow<Boolean> = _isLoadingMore.asStateFlow()
+
+    // Per-worker Compose state so a single arrived photo recomposes ONLY that worker's avatar/row
+    private val photoStates = HashMap<String, MutableState<Bitmap?>>()
+    fun photo(id: String): MutableState<Bitmap?> =
+        photoStates.getOrPut(id) { mutableStateOf(null) }
+
+    // Synchronous Compose state for the search TextField so cursor & Bangla IME stay rock-solid
+    var searchText by mutableStateOf("")
+        private set
 
     private val _snackbarEvents = MutableSharedFlow<SnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<SnackbarEvent> = _snackbarEvents.asSharedFlow()
@@ -128,7 +145,7 @@ class MistriViewModel(
         }
     }
 
-    // Live Firestore workers for signed-in users; isolated DemoCatalog ONLY in explicit Explore Demo mode.
+    // Live area-scoped, paginated Firestore workers for signed-in users; isolated DemoCatalog ONLY in Demo mode.
     val workersState: StateFlow<UiState<List<WorkerProfile>>> = when {
         !isSignedIn && isDemoMode -> {
             MutableStateFlow<UiState<List<WorkerProfile>>>(UiState.Success(DemoCatalog.workers)).asStateFlow()
@@ -137,9 +154,17 @@ class MistriViewModel(
             MutableStateFlow<UiState<List<WorkerProfile>>>(UiState.Success(emptyList())).asStateFlow()
         }
         else -> {
-            repository.observeApprovedWorkers()
+            combine(
+                _filter.map { it.areaId }.distinctUntilChanged(),
+                _workersLimit
+            ) { areaId, limit -> areaId to limit }
+                .flatMapLatest { (areaId, limit) ->
+                    repository.observeApprovedWorkers(areaId = areaId, limit = limit)
+                }
+                .onEach { _isLoadingMore.value = false }
                 .map<List<WorkerProfile>, UiState<List<WorkerProfile>>> { UiState.Success(it) }
                 .catch { error ->
+                    _isLoadingMore.value = false
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
                         .firstOrNull()
@@ -152,6 +177,19 @@ class MistriViewModel(
                     initialValue = UiState.Loading
                 )
         }
+    }
+
+    val hasMoreWorkers: StateFlow<Boolean> = if (!isSignedIn || isDemoMode) {
+        MutableStateFlow(false).asStateFlow()
+    } else {
+        combine(workersState, _workersLimit) { state, limit ->
+            val count = (state as? UiState.Success)?.data?.size ?: 0
+            count >= limit
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = false
+        )
     }
 
     private val indexedWorkers: StateFlow<UiState<List<Pair<WorkerProfile, String>>>> =
@@ -358,6 +396,10 @@ class MistriViewModel(
     }
 
     fun selectArea(areaId: String?) {
+        if (_filter.value.areaId != areaId) {
+            _workersLimit.value = MistriRepository.DEFAULT_WORKERS_PAGE_SIZE
+            _isLoadingMore.value = false
+        }
         _filter.value = _filter.value.copy(areaId = areaId)
         viewModelScope.launch {
             prefs.setSelectedArea(areaId)
@@ -373,6 +415,7 @@ class MistriViewModel(
     }
 
     fun setSearchQuery(query: String) {
+        searchText = query
         _filter.value = _filter.value.copy(query = query)
     }
 
@@ -381,8 +424,18 @@ class MistriViewModel(
     }
 
     fun resetFilters() {
+        searchText = ""
+        _workersLimit.value = MistriRepository.DEFAULT_WORKERS_PAGE_SIZE
+        _isLoadingMore.value = false
         _filter.value = DirectoryFilter()
         viewModelScope.launch { prefs.setSelectedArea(null) }
+    }
+
+    fun loadMoreWorkers() {
+        if (!isSignedIn || isDemoMode) return
+        if (!hasMoreWorkers.value || _isLoadingMore.value) return
+        _isLoadingMore.value = true
+        _workersLimit.value += MistriRepository.DEFAULT_WORKERS_PAGE_SIZE
     }
 
     fun selectWorker(workerId: String?) {
@@ -395,9 +448,11 @@ class MistriViewModel(
         fetchedPhotoIds.add(worker.id)
         viewModelScope.launch {
             repository.fetchWorkerPhoto(worker.id).onSuccess { dataUri ->
-                val bmp = ImageCompressor.decodeDataUri(dataUri)
+                val bmp = withContext(Dispatchers.Default) {
+                    ImageCompressor.decodeDataUri(dataUri)?.also { it.prepareToDraw() }
+                }
                 if (bmp != null) {
-                    _photoBitmaps.value = _photoBitmaps.value + (worker.id to bmp)
+                    photo(worker.id).value = bmp
                 }
             }
         }
@@ -436,9 +491,11 @@ class MistriViewModel(
             compressed.onSuccess { dataUri ->
                 repository.uploadWorkerPhoto(workerId, dataUri)
                     .onSuccess {
-                        val bmp = ImageCompressor.decodeDataUri(dataUri)
+                        val bmp = withContext(Dispatchers.Default) {
+                            ImageCompressor.decodeDataUri(dataUri)?.also { it.prepareToDraw() }
+                        }
                         if (bmp != null) {
-                            _photoBitmaps.value = _photoBitmaps.value + (workerId to bmp)
+                            photo(workerId).value = bmp
                             fetchedPhotoIds.add(workerId)
                         }
                         _snackbarEvents.emit(SnackbarEvent.Info(s.photoUpdated))
@@ -459,7 +516,7 @@ class MistriViewModel(
             _isBusy.value = true
             repository.removeWorkerPhoto(workerId)
                 .onSuccess {
-                    _photoBitmaps.value = _photoBitmaps.value - workerId
+                    photoStates[workerId]?.value = null
                     fetchedPhotoIds.remove(workerId)
                     _snackbarEvents.emit(SnackbarEvent.Info(s.photoRemoved))
                 }
@@ -494,7 +551,7 @@ class MistriViewModel(
             val res = repository.deleteWorkerProfile(workerId)
             _isBusy.value = false
             res.onSuccess {
-                _photoBitmaps.value = _photoBitmaps.value - workerId
+                photoStates[workerId]?.value = null
                 fetchedPhotoIds.remove(workerId)
                 _snackbarEvents.emit(SnackbarEvent.Info(s.profileDeleted))
                 onDone()

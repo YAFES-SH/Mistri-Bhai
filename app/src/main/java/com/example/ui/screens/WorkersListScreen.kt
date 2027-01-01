@@ -48,10 +48,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -70,13 +74,15 @@ import com.example.localization.stringsFor
 import com.example.ui.DirectoryFilter
 import com.example.ui.components.BanglaCountBadge
 import com.example.ui.components.WorkerCard
+import com.example.ui.components.WorkerCardPlaceholder
 
 @Composable
 fun WorkersListScreen(
     language: AppLanguage,
     filter: DirectoryFilter,
+    searchText: String,
     workersState: UiState<List<WorkerProfile>>,
-    photoBitmaps: Map<String, Bitmap>,
+    photoFor: (String) -> MutableState<Bitmap?>,
     onToggleLanguage: () -> Unit,
     onOpenAreaPicker: () -> Unit,
     onSearchChange: (String) -> Unit,
@@ -89,6 +95,10 @@ fun WorkersListScreen(
     onCall: (WorkerProfile) -> Unit,
     onWhatsApp: (WorkerProfile) -> Unit,
     onEnsurePhoto: (WorkerProfile) -> Unit,
+    avatarModifierProvider: @Composable (String) -> Modifier = { Modifier },
+    hasMoreWorkers: Boolean = false,
+    isLoadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     showSignInCta: Boolean = false,
@@ -119,8 +129,22 @@ fun WorkersListScreen(
     val hasActiveFilters = filter.categoryId != null ||
         filter.areaId != null ||
         filter.availableOnly ||
-        filter.query.isNotBlank() ||
+        searchText.isNotBlank() ||
         filter.sortBy != SortOption.RATING
+
+    // Automatically fetch the next page when scrolling close to the end of the loaded list
+    LaunchedEffect(listState, hasMoreWorkers, isLoadingMore) {
+        if (!hasMoreWorkers || isLoadingMore) return@LaunchedEffect
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = layoutInfo.totalItemsCount
+            total > 0 && lastVisible >= total - 3
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { onLoadMore() }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(
@@ -148,14 +172,14 @@ fun WorkersListScreen(
                 }
             }
 
-            // Full-width search input
+            // Full-width search input backed directly by Compose state for rock-solid Bangla IME
             OutlinedTextField(
-                value = filter.query,
+                value = searchText,
                 onValueChange = onSearchChange,
                 placeholder = { Text(s.searchHint, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (filter.query.isNotEmpty()) {
+                    if (searchText.isNotEmpty()) {
                         IconButton(onClick = { onSearchChange("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear search")
                         }
@@ -367,11 +391,13 @@ fun WorkersListScreen(
 
         when {
             workersState is UiState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(12.dp))
-                        Text(s.loadingText, style = MaterialTheme.typography.bodyMedium)
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(3) {
+                        WorkerCardPlaceholder()
                     }
                 }
             }
@@ -466,14 +492,47 @@ fun WorkersListScreen(
                         LaunchedEffect(worker.id, worker.hasPhoto) {
                             onEnsurePhoto(worker)
                         }
+                        val bitmap by photoFor(worker.id)
                         WorkerCard(
                             worker = worker,
-                            bitmap = photoBitmaps[worker.id],
+                            bitmap = bitmap,
                             language = language,
                             onOpenDetail = { onOpenWorkerDetail(worker) },
                             onCall = { onCall(worker) },
-                            onWhatsApp = { onWhatsApp(worker) }
+                            onWhatsApp = { onWhatsApp(worker) },
+                            modifier = Modifier.animateItem(),
+                            avatarModifier = avatarModifierProvider(worker.id)
                         )
+                    }
+                    if (hasMoreWorkers) {
+                        item(key = "load_more_workers") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                OutlinedButton(
+                                    onClick = onLoadMore,
+                                    enabled = !isLoadingMore,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("load_more_workers_button")
+                                ) {
+                                    if (isLoadingMore) {
+                                        CircularProgressIndicator(
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(s.loadingText)
+                                    } else {
+                                        Text(if (language == AppLanguage.BN) "আরো দেখুন" else "Load more")
+                                    }
+                                }
+                            }
+                        }
                     }
                     item { Spacer(Modifier.height(16.dp)) }
                 }

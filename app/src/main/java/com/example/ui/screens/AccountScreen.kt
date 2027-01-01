@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import coil.request.ImageRequest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,10 +70,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.performLightTap
 import androidx.credentials.CredentialManager
 import coil.compose.AsyncImage
 import com.example.R
@@ -113,7 +116,7 @@ fun AccountScreen(
     myWorkerState: UiState<WorkerProfile?>,
     pendingAdminState: UiState<List<WorkerProfile>>,
     adminFeedbackState: UiState<List<AppFeedback>>,
-    photoBitmaps: Map<String, Bitmap>,
+    photoFor: (String) -> MutableState<Bitmap?>,
     isBusy: Boolean,
     onToggleLanguage: () -> Unit,
     onAuthSuccess: () -> Unit,
@@ -140,6 +143,7 @@ fun AccountScreen(
 ) {
     val s = stringsFor(language)
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
@@ -536,9 +540,10 @@ fun AccountScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                                     ) {
+                                        val myBitmap by photoFor(worker.id)
                                         WorkerAvatar(
                                             worker = worker,
-                                            bitmap = photoBitmaps[worker.id],
+                                            bitmap = myBitmap,
                                             size = 76.dp
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
@@ -607,7 +612,10 @@ fun AccountScreen(
                                             }
                                             Switch(
                                                 checked = worker.availableToday,
-                                                onCheckedChange = { onToggleAvailability(worker.id, it) },
+                                                onCheckedChange = {
+                                                    view.performLightTap()
+                                                    onToggleAvailability(worker.id, it)
+                                                },
                                                 modifier = Modifier.testTag("my_available_switch")
                                             )
                                         }

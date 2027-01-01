@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Faceless Mistri Bhai craftsman silhouette inside the 66dp adaptive-icon safe zone -->
+
+    <!-- Safety helmet dome with subtle center ridge -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,28 C44.5,28 37,35.2 36.2,44.4 L71.8,44.4 C71,35.2 63.5,28 54,28 Z M51.8,31.2 L56.2,31.2 L56.8,41.6 L51.2,41.6 Z"
+        android:fillType="evenOdd" />
+
+    <!-- Safety helmet brim -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M33,45.6 C33,44.8 33.7,44.2 34.5,44.2 L73.5,44.2 C74.3,44.2 75,44.8 75,45.6 C75,46.9 73.9,47.9 72.6,47.9 L35.4,47.9 C34.1,47.9 33,46.9 33,45.6 Z" />
+
+    <!-- Faceless head silhouette (open negative space under brim) -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M43,49.8 L65,49.8 L64.4,54.2 C63.6,60.3 59.3,64.4 54,64.4 C48.7,64.4 44.4,60.3 43.6,54.2 Z" />
+
+    <!-- Shoulders & craftsman overalls bib with transparent strap gaps -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M31,79.5 C31,71.2 36.8,66.2 44.5,65.2 L47.2,65.2 L47.2,71.6 L60.8,71.6 L60.8,65.2 L63.5,65.2 C71.2,66.2 77,71.2 77,79.5 C77,80.9 75.9,82 74.5,82 L33.5,82 C32.1,82 31,80.9 31,79.5 Z M49.4,67.4 L58.6,67.4 L58.6,69.6 L49.4,69.6 Z M41.2,73.2 L45.2,73.2 L45.2,80 L41.2,80 Z M62.8,73.2 L66.8,73.2 L66.8,80 L62.8,80 Z"
+        android:fillType="evenOdd" />
+</vector>

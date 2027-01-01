@@ -1,12 +1,19 @@
 package com.example.ui.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,9 +76,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -93,6 +102,8 @@ import com.example.localization.toBanglaDigits
 import com.example.ui.theme.AvailableGreenBg
 import com.example.ui.theme.AvailableGreenText
 import com.example.ui.theme.WhatsAppGreen
+import com.example.ui.theme.performLightTap
+import com.example.ui.theme.pressScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -164,27 +175,33 @@ fun WorkerAvatar(
                 .border(1.5.dp, cat.accent.copy(alpha = 0.35f), RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center
         ) {
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = worker.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                val previewPainter = if (LocalInspectionMode.current) {
-                    painterResource(R.drawable.img_mistri_avatar_placeholder)
+            Crossfade(
+                targetState = bitmap,
+                animationSpec = tween(220),
+                label = "avatar_crossfade"
+            ) { currentBitmap ->
+                if (currentBitmap != null) {
+                    Image(
+                        bitmap = currentBitmap.asImageBitmap(),
+                        contentDescription = worker.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else {
-                    null
+                    val previewPainter = if (LocalInspectionMode.current) {
+                        painterResource(R.drawable.img_mistri_avatar_placeholder)
+                    } else {
+                        null
+                    }
+                    AsyncImage(
+                        model = R.drawable.img_mistri_avatar_placeholder,
+                        contentDescription = worker.name,
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
-                AsyncImage(
-                    model = R.drawable.img_mistri_avatar_placeholder,
-                    contentDescription = worker.name,
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
             }
         }
         if (showStatusDot) {
@@ -302,19 +319,26 @@ fun WorkerCard(
     onOpenDetail: () -> Unit,
     onCall: () -> Unit,
     onWhatsApp: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    avatarModifier: Modifier = Modifier
 ) {
     val s = stringsFor(language)
+    val view = LocalView.current
     val cat = remember(worker.categoryId) { MistriCatalog.categoryById(worker.categoryId) }
     val area = remember(worker.areaId) { MistriCatalog.areaById(worker.areaId) }
+    val cardInteraction = remember { MutableInteractionSource() }
+    val callInteraction = remember { MutableInteractionSource() }
+    val whatsappInteraction = remember { MutableInteractionSource() }
 
     Surface(
         onClick = onOpenDetail,
+        interactionSource = cardInteraction,
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
+            .pressScale(cardInteraction)
             .testTag("worker_card_${worker.id}")
     ) {
         Column {
@@ -351,7 +375,8 @@ fun WorkerCard(
                         worker = worker,
                         bitmap = bitmap,
                         size = 64.dp,
-                        showStatusDot = true
+                        showStatusDot = true,
+                        modifier = avatarModifier
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -470,12 +495,17 @@ fun WorkerCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = onCall,
+                        onClick = {
+                            view.performLightTap()
+                            onCall()
+                        },
+                        interactionSource = callInteraction,
                         shape = RoundedCornerShape(16.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .pressScale(callInteraction)
                             .testTag("call_button_${worker.id}")
                     ) {
                         Icon(Icons.Rounded.Call, contentDescription = s.callBtn, modifier = Modifier.size(18.dp))
@@ -483,7 +513,11 @@ fun WorkerCard(
                         Text(s.callBtn, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                     Button(
-                        onClick = onWhatsApp,
+                        onClick = {
+                            view.performLightTap()
+                            onWhatsApp()
+                        },
+                        interactionSource = whatsappInteraction,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = WhatsAppGreen,
@@ -493,12 +527,100 @@ fun WorkerCard(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
+                            .pressScale(whatsappInteraction)
                             .testTag("whatsapp_button_${worker.id}")
                     ) {
                         Icon(Icons.Rounded.Message, contentDescription = s.whatsappBtn, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(s.whatsappBtn, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Lightweight card-shaped loading skeleton pulsing smoothly on alpha only (GPU-composited).
+ */
+@Composable
+fun WorkerCardPlaceholder(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "placeholder_pulse")
+    val pulseAlpha = transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "placeholder_alpha"
+    )
+    val barColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer { alpha = pulseAlpha.value }
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .background(barColor.copy(alpha = 0.6f))
+            )
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(barColor)
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.65f)
+                                .height(18.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(barColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.45f)
+                                .height(14.dp)
+                                .clip(CircleShape)
+                                .background(barColor.copy(alpha = 0.75f))
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(barColor.copy(alpha = 0.8f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(barColor.copy(alpha = 0.8f))
+                    )
                 }
             }
         }

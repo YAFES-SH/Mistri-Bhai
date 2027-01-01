@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,9 +55,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -69,6 +72,9 @@ import com.example.localization.AppLanguage
 import com.example.localization.stringsFor
 import com.example.localization.toBanglaDigits
 import com.example.ui.components.AreaSelectorSheet
+import com.example.ui.theme.MistriMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -79,7 +85,18 @@ fun WorkerFormScreen(
     onBack: () -> Unit,
     onSave: (WorkerFormInput) -> Unit
 ) {
-    BackHandler { onBack() }
+    val scope = rememberCoroutineScope()
+    val swipe = remember { Animatable(0f) }
+
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { swipe.snapTo(it.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            scope.launch { swipe.animateTo(0f, MistriMotion.SwipeSnapBackSpring) }
+            throw e
+        }
+    }
     val s = stringsFor(language)
 
     var name by remember(existing) { mutableStateOf(existing?.name.orEmpty()) }
@@ -99,6 +116,7 @@ fun WorkerFormScreen(
     val selectedArea = remember(areaId) { BangladeshLocations.byId(areaId) }
 
     Scaffold(
+        modifier = Modifier.graphicsLayer { translationX = swipe.value * size.width },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(

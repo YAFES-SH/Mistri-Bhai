@@ -152,12 +152,20 @@ class MistriRepository(private val db: FirebaseFirestore) {
         }
     }
 
-    fun observeApprovedWorkers(): Flow<List<WorkerProfile>> = flow {
+    fun observeApprovedWorkers(
+        areaId: String? = null,
+        limit: Long = DEFAULT_WORKERS_PAGE_SIZE
+    ): Flow<List<WorkerProfile>> = flow {
         val uid = requireUserId()
         val path = "workers"
+        var query = db.collection(path)
+            .whereEqualTo("status", WorkerStatus.APPROVED.value)
+        if (!areaId.isNullOrBlank()) {
+            query = query.whereEqualTo("areaId", areaId)
+        }
         emitAll(
-            db.collection(path)
-                .whereEqualTo("status", WorkerStatus.APPROVED.value)
+            query
+                .limit(limit.coerceAtLeast(DEFAULT_WORKERS_PAGE_SIZE))
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -176,6 +184,10 @@ class MistriRepository(private val db: FirebaseFirestore) {
                     throw error
                 }
         )
+    }
+
+    companion object {
+        const val DEFAULT_WORKERS_PAGE_SIZE = 20L
     }
 
     fun observeMyWorkers(ownerUid: String): Flow<List<WorkerProfile>> = flow {

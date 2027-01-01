@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
 import android.graphics.Bitmap
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,10 +58,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,7 +83,12 @@ import com.example.ui.components.AvailabilityBadge
 import com.example.ui.components.StarRatingSelector
 import com.example.ui.components.WorkerAvatar
 import com.example.ui.components.WorkerStatusBadge
+import com.example.ui.theme.MistriMotion
 import com.example.ui.theme.WhatsAppGreen
+import com.example.ui.theme.performLightTap
+import com.example.ui.theme.pressScale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,9 +105,22 @@ fun WorkerDetailScreen(
     onRequireSignIn: () -> Unit,
     onSubmitReview: (rating: Int, comment: String, onDone: () -> Unit) -> Unit,
     onSubmitReport: (reason: ReportReason, details: String, onDone: () -> Unit) -> Unit,
-    onEnsurePhoto: () -> Unit
+    onEnsurePhoto: () -> Unit,
+    avatarModifier: Modifier = Modifier
 ) {
-    BackHandler { onBack() }
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val swipe = remember { Animatable(0f) }
+
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { swipe.snapTo(it.progress) }
+            onBack()
+        } catch (e: CancellationException) {
+            scope.launch { swipe.animateTo(0f, MistriMotion.SwipeSnapBackSpring) }
+            throw e
+        }
+    }
     LaunchedEffect(worker.id, worker.hasPhoto) { onEnsurePhoto() }
 
     val s = stringsFor(language)
@@ -118,6 +141,7 @@ fun WorkerDetailScreen(
     var showReportDialog by remember { mutableStateOf(false) }
 
     Scaffold(
+        modifier = Modifier.graphicsLayer { translationX = swipe.value * size.width },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -158,12 +182,19 @@ fun WorkerDetailScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                    val callInteraction = remember { MutableInteractionSource() }
+                    val whatsappInteraction = remember { MutableInteractionSource() }
                     Button(
-                        onClick = onCall,
+                        onClick = {
+                            view.performLightTap()
+                            onCall()
+                        },
+                        interactionSource = callInteraction,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(56.dp)
+                            .pressScale(callInteraction)
                             .testTag("detail_call_button")
                     ) {
                         Icon(Icons.Rounded.Call, contentDescription = s.callBtn)
@@ -171,7 +202,11 @@ fun WorkerDetailScreen(
                         Text(s.callBtn, style = MaterialTheme.typography.titleMedium)
                     }
                     Button(
-                        onClick = onWhatsApp,
+                        onClick = {
+                            view.performLightTap()
+                            onWhatsApp()
+                        },
+                        interactionSource = whatsappInteraction,
                         shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = WhatsAppGreen,
@@ -180,6 +215,7 @@ fun WorkerDetailScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(56.dp)
+                            .pressScale(whatsappInteraction)
                             .testTag("detail_whatsapp_button")
                     ) {
                         Icon(Icons.Rounded.Message, contentDescription = s.whatsappBtn)
@@ -210,7 +246,12 @@ fun WorkerDetailScreen(
                         modifier = Modifier.padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        WorkerAvatar(worker = worker, bitmap = bitmap, size = 104.dp)
+                        WorkerAvatar(
+                            worker = worker,
+                            bitmap = bitmap,
+                            size = 104.dp,
+                            modifier = avatarModifier
+                        )
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = worker.name,

@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,13 +64,14 @@ import com.example.localization.stringsFor
 import com.example.ui.components.MistriBhaiWordmark
 import com.example.ui.components.NotificationBellButton
 import com.example.ui.components.WorkerCard
+import com.example.ui.theme.pressScale
 
 @Composable
 fun HomeScreen(
     language: AppLanguage,
     selectedAreaId: String?,
     workersState: UiState<List<WorkerProfile>>,
-    photoBitmaps: Map<String, Bitmap>,
+    photoFor: (String) -> MutableState<Bitmap?>,
     onToggleLanguage: () -> Unit,
     onOpenAreaPicker: () -> Unit,
     onFindWorkerClick: () -> Unit,
@@ -80,6 +84,7 @@ fun HomeScreen(
     onEnsurePhoto: (WorkerProfile) -> Unit,
     unreadNotificationsCount: Int = 0,
     onOpenNotifications: () -> Unit = {},
+    avatarModifierProvider: @Composable (String) -> Modifier = { Modifier },
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -217,17 +222,21 @@ fun HomeScreen(
 
         // Bold Dual Role Chooser Buttons: "মিস্ত্রি খুঁজছি" & "নিজে কাজ করবো"
         item {
+            val findInteraction = remember { MutableInteractionSource() }
+            val joinInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
                     onClick = onFindWorkerClick,
+                    interactionSource = findInteraction,
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .weight(1f)
                         .height(108.dp)
+                        .pressScale(findInteraction)
                         .testTag("role_find_worker_button")
                 ) {
                     Column(
@@ -268,12 +277,14 @@ fun HomeScreen(
 
                 Surface(
                     onClick = onJoinAsWorkerClick,
+                    interactionSource = joinInteraction,
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.48f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(108.dp)
+                        .pressScale(joinInteraction)
                         .testTag("role_join_worker_button")
                 ) {
                     Column(
@@ -332,14 +343,17 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         pair.forEach { cat ->
+                            val catInteraction = remember { MutableInteractionSource() }
                             Surface(
                                 onClick = { onCategoryClick(cat.id) },
+                                interactionSource = catInteraction,
                                 shape = RoundedCornerShape(22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLowest,
                                 border = BorderStroke(1.2.dp, cat.accent.copy(alpha = 0.42f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(72.dp)
+                                    .pressScale(catInteraction)
                                     .testTag("category_card_${cat.id}")
                             ) {
                                 Row(
@@ -411,13 +425,16 @@ fun HomeScreen(
                 LaunchedEffect(worker.id, worker.hasPhoto) {
                     onEnsurePhoto(worker)
                 }
+                val bitmap by photoFor(worker.id)
                 WorkerCard(
                     worker = worker,
-                    bitmap = photoBitmaps[worker.id],
+                    bitmap = bitmap,
                     language = language,
                     onOpenDetail = { onOpenWorkerDetail(worker) },
                     onCall = { onCall(worker) },
-                    onWhatsApp = { onWhatsApp(worker) }
+                    onWhatsApp = { onWhatsApp(worker) },
+                    modifier = Modifier.animateItem(),
+                    avatarModifier = avatarModifierProvider(worker.id)
                 )
             }
         } else {

@@ -4,11 +4,13 @@ import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -107,6 +109,7 @@ import com.example.ui.screens.WorkerDetailScreen
 import com.example.ui.screens.WorkerFormScreen
 import com.example.ui.screens.WorkersListScreen
 import com.example.ui.theme.MistriBhaiTheme
+import com.example.ui.theme.MistriMotion
 import com.example.util.AppNotificationHelper
 import com.example.util.ContactIntents
 import com.google.firebase.Firebase
@@ -119,6 +122,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private enum class MainTab { HOME, WORKERS, ACCOUNT }
+
+private class Last<T>(var value: T?)
+
+@Composable
+private fun <T> keepLast(value: T?): T? {
+    val last = remember { Last(value) }
+    if (value != null) last.value = value
+    return last.value
+}
+
+private data class FormTarget(val existing: WorkerProfile?)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -301,6 +315,7 @@ private fun MistriBhaiRoot() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun MistriBhaiAppShell(
     currentUser: FirebaseUser?,
@@ -322,6 +337,8 @@ private fun MistriBhaiAppShell(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val workersState by viewModel.workersState.collectAsStateWithLifecycle()
     val filteredWorkersState by viewModel.filteredWorkers.collectAsStateWithLifecycle()
+    val hasMoreWorkers by viewModel.hasMoreWorkers.collectAsStateWithLifecycle()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsStateWithLifecycle()
     val myWorkerState by viewModel.myWorkerState.collectAsStateWithLifecycle()
     val pendingAdminState by viewModel.pendingAdminWorkersState.collectAsStateWithLifecycle()
     val adminFeedbackState by viewModel.adminFeedbackState.collectAsStateWithLifecycle()
@@ -329,11 +346,11 @@ private fun MistriBhaiAppShell(
     val unreadNotificationsCount by viewModel.unreadNotificationsCount.collectAsStateWithLifecycle()
     val notificationsEnabled by viewModel.notificationsEnabled.collectAsStateWithLifecycle()
     val selectedReviewsState by viewModel.selectedWorkerReviews.collectAsStateWithLifecycle()
-    val photoBitmaps by viewModel.photoBitmaps.collectAsStateWithLifecycle()
     val userDisplayName by viewModel.userDisplayName.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
 
     var activeDetailWorker by remember { mutableStateOf<WorkerProfile?>(null) }
+    var openAvatarKey by remember { mutableStateOf<String?>(null) }
     var showFormForWorker by remember { mutableStateOf<WorkerProfile?>(null) }
     var isCreatingNewWorker by remember { mutableStateOf(false) }
     var showAreaSheet by remember { mutableStateOf(false) }
@@ -421,12 +438,39 @@ private fun MistriBhaiAppShell(
         }
     }
 
-    // Keep all 3 tabs warm in memory like Apple iOS UITabBarController — defer mounting
-    // inactive tabs by 120ms so cold launch stays instant while subsequent tab switches are 0ms!
-    var tabsWarmedUp by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(120L)
-        tabsWarmedUp = true
+    // Stagger warming inactive tabs one at a time after initial data arrives so startup stays crisp.
+    // A tab the user taps mounts immediately, and once mounted a tab is never removed.
+    var homeTabMounted by remember { mutableStateOf(currentTab == MainTab.HOME) }
+    var workersTabMounted by remember { mutableStateOf(currentTab == MainTab.WORKERS) }
+    var accountTabMounted by remember { mutableStateOf(currentTab == MainTab.ACCOUNT) }
+
+    LaunchedEffect(currentTab) {
+        when (currentTab) {
+            MainTab.HOME -> homeTabMounted = true
+            MainTab.WORKERS -> workersTabMounted = true
+            MainTab.ACCOUNT -> accountTabMounted = true
+        }
+    }
+
+    val initialDataReady = workersState !is UiState.Loading
+    LaunchedEffect(initialDataReady) {
+        if (!initialDataReady) return@LaunchedEffect
+        val order = listOf(MainTab.WORKERS, MainTab.ACCOUNT, MainTab.HOME)
+        for (tab in order) {
+            val alreadyMounted = when (tab) {
+                MainTab.HOME -> homeTabMounted
+                MainTab.WORKERS -> workersTabMounted
+                MainTab.ACCOUNT -> accountTabMounted
+            }
+            if (!alreadyMounted) {
+                delay(320L)
+                when (tab) {
+                    MainTab.HOME -> homeTabMounted = true
+                    MainTab.WORKERS -> workersTabMounted = true
+                    MainTab.ACCOUNT -> accountTabMounted = true
+                }
+            }
+        }
     }
 
     LaunchedEffect(viewModel) {
@@ -443,6 +487,20 @@ private fun MistriBhaiAppShell(
         val current = activeDetailWorker ?: return@remember null
         val list = (workersState as? UiState.Success)?.data
         list?.firstOrNull { it.id == current.id } ?: current
+    }
+    val shownWorker = keepLast(syncedDetailWorker)
+    val shownReviewsState = keepLast(
+        if (syncedDetailWorker != null) selectedReviewsState else null
+    ) ?: UiState.Success(emptyList())
+    val shownAvatarKey = keepLast(
+        if (syncedDetailWorker != null) openAvatarKey else null
+    )
+    val formOpen = isCreatingNewWorker || showFormForWorker != null
+    val shownForm = keepLast(if (formOpen) FormTarget(showFormForWorker) else null)
+
+    // Back from Workers or Account returns to Home first before exiting the app.
+    BackHandler(enabled = currentTab != MainTab.HOME && syncedDetailWorker == null && !formOpen) {
+        onSelectTab(MainTab.HOME)
     }
 
     val handleCall: (WorkerProfile) -> Unit = remember(isDemoMode, language, context, scope) {
@@ -495,15 +553,13 @@ private fun MistriBhaiAppShell(
     // - 100% lockstep motion between the page slide and the bottom pill capsule
     val tabOffset = animateFloatAsState(
         targetValue = currentTab.ordinal.toFloat(),
-        animationSpec = spring(
-            dampingRatio = 0.90f,
-            stiffness = 440f
-        ),
+        animationSpec = MistriMotion.TabSpring,
         label = "ios_tab_offset"
     )
     val tabOffsetProvider: () -> Float = remember(tabOffset) { { tabOffset.value } }
 
     CompositionLocalProvider(LocalAppLanguage provides language) {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             // Layer 1: Permanently warm Main Tab Shell (zero recreation on tab switch!)
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -621,7 +677,7 @@ private fun MistriBhaiAppShell(
                                         .fillMaxWidth()
                                         .clipToBounds()
                                 ) {
-                                    if (tabsWarmedUp || currentTab == MainTab.HOME) {
+                                    if (homeTabMounted || currentTab == MainTab.HOME) {
                                         IosTabLayer(
                                             tab = MainTab.HOME,
                                             currentTab = currentTab,
@@ -631,7 +687,7 @@ private fun MistriBhaiAppShell(
                                                 language = language,
                                                 selectedAreaId = filter.areaId,
                                                 workersState = workersState,
-                                                photoBitmaps = photoBitmaps,
+                                                photoFor = viewModel::photo,
                                                 onToggleLanguage = viewModel::toggleLanguage,
                                                 onOpenAreaPicker = { showAreaSheet = true },
                                                 onFindWorkerClick = { onSelectTab(MainTab.WORKERS) },
@@ -645,6 +701,7 @@ private fun MistriBhaiAppShell(
                                                     onSelectTab(MainTab.WORKERS)
                                                 },
                                                 onOpenWorkerDetail = { worker ->
+                                                    openAvatarKey = "avatar-${MainTab.HOME.name}-${worker.id}"
                                                     viewModel.selectWorker(worker.id)
                                                     activeDetailWorker = worker
                                                 },
@@ -656,13 +713,20 @@ private fun MistriBhaiAppShell(
                                                     if (currentUser == null) showSignInSheet = true
                                                     else showNotificationsSheet = true
                                                 },
+                                                avatarModifierProvider = { workerId ->
+                                                    val key = "avatar-${MainTab.HOME.name}-$workerId"
+                                                    Modifier.sharedElementWithCallerManagedVisibility(
+                                                        sharedContentState = rememberSharedContentState(key),
+                                                        visible = openAvatarKey != key
+                                                    )
+                                                },
                                                 modifier = contentModifier,
                                                 listState = homeListState
                                             )
                                         }
                                     }
 
-                                    if (tabsWarmedUp || currentTab == MainTab.WORKERS) {
+                                    if (workersTabMounted || currentTab == MainTab.WORKERS) {
                                         IosTabLayer(
                                             tab = MainTab.WORKERS,
                                             currentTab = currentTab,
@@ -671,8 +735,9 @@ private fun MistriBhaiAppShell(
                                             WorkersListScreen(
                                                 language = language,
                                                 filter = filter,
+                                                searchText = viewModel.searchText,
                                                 workersState = filteredWorkersState,
-                                                photoBitmaps = photoBitmaps,
+                                                photoFor = viewModel::photo,
                                                 onToggleLanguage = viewModel::toggleLanguage,
                                                 onOpenAreaPicker = { showAreaSheet = true },
                                                 onSearchChange = viewModel::setSearchQuery,
@@ -682,13 +747,24 @@ private fun MistriBhaiAppShell(
                                                 onResetFilters = viewModel::resetFilters,
                                                 onJoinAsWorkerClick = handleJoinAsWorker,
                                                 onOpenWorkerDetail = { worker ->
+                                                    openAvatarKey = "avatar-${MainTab.WORKERS.name}-${worker.id}"
                                                     viewModel.selectWorker(worker.id)
                                                     activeDetailWorker = worker
                                                 },
                                                 onCall = handleCall,
                                                 onWhatsApp = handleWhatsApp,
                                                 onEnsurePhoto = viewModel::ensurePhotoLoaded,
+                                                avatarModifierProvider = { workerId ->
+                                                    val key = "avatar-${MainTab.WORKERS.name}-$workerId"
+                                                    Modifier.sharedElementWithCallerManagedVisibility(
+                                                        sharedContentState = rememberSharedContentState(key),
+                                                        visible = openAvatarKey != key
+                                                    )
+                                                },
                                                 modifier = contentModifier,
+                                                hasMoreWorkers = hasMoreWorkers,
+                                                isLoadingMore = isLoadingMore,
+                                                onLoadMore = viewModel::loadMoreWorkers,
                                                 listState = workersListState,
                                                 showSignInCta = currentUser == null && !isDemoMode,
                                                 onRequireSignIn = { showSignInSheet = true }
@@ -696,7 +772,7 @@ private fun MistriBhaiAppShell(
                                         }
                                     }
 
-                                    if (tabsWarmedUp || currentTab == MainTab.ACCOUNT) {
+                                    if (accountTabMounted || currentTab == MainTab.ACCOUNT) {
                                         IosTabLayer(
                                             tab = MainTab.ACCOUNT,
                                             currentTab = currentTab,
@@ -711,7 +787,7 @@ private fun MistriBhaiAppShell(
                                                 myWorkerState = myWorkerState,
                                                 pendingAdminState = pendingAdminState,
                                                 adminFeedbackState = adminFeedbackState,
-                                                photoBitmaps = photoBitmaps,
+                                                photoFor = viewModel::photo,
                                                 isBusy = isBusy,
                                                 onToggleLanguage = viewModel::toggleLanguage,
                                                 onAuthSuccess = onAuthSuccess,
@@ -762,27 +838,36 @@ private fun MistriBhaiAppShell(
                 }
             }
 
-            // Layer 2: iOS-style slide-in Worker Detail overlay
+            // Layer 2: Fluid Worker Detail overlay (keeps last worker & reviews during exit!)
             AnimatedVisibility(
                 visible = syncedDetailWorker != null,
                 enter = slideInHorizontally(
-                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)
-                ) { it } + fadeIn(tween(150)),
+                    animationSpec = MistriMotion.ScreenEnterSpring
+                ) { if (shownAvatarKey != null) it / 6 else it } + fadeIn(tween(MistriMotion.SCREEN_FADE_IN_MS)),
                 exit = slideOutHorizontally(
-                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 460f)
-                ) { it } + fadeOut(tween(140)),
+                    animationSpec = MistriMotion.ScreenExitSpring
+                ) { if (shownAvatarKey != null) it / 6 else it } + fadeOut(tween(MistriMotion.SCREEN_FADE_OUT_MS)),
                 modifier = Modifier.fillMaxSize().zIndex(10f)
             ) {
-                syncedDetailWorker?.let { worker ->
+                shownWorker?.let { worker ->
+                    val detailBitmap by viewModel.photo(worker.id)
+                    val sharedAvatarModifier = shownAvatarKey?.let { key ->
+                        Modifier.sharedElement(
+                            sharedContentState = rememberSharedContentState(key),
+                            animatedVisibilityScope = this@AnimatedVisibility
+                        )
+                    } ?: Modifier
+
                     WorkerDetailScreen(
                         worker = worker,
-                        bitmap = photoBitmaps[worker.id],
+                        bitmap = detailBitmap,
                         language = language,
                         currentUserId = currentUser?.uid,
-                        reviewsState = selectedReviewsState,
+                        reviewsState = shownReviewsState,
                         isBusy = isBusy,
                         onBack = {
                             activeDetailWorker = null
+                            openAvatarKey = null
                             viewModel.selectWorker(null)
                         },
                         onCall = { handleCall(worker) },
@@ -794,39 +879,43 @@ private fun MistriBhaiAppShell(
                         onSubmitReport = { reason, details, onDone ->
                             viewModel.submitReport(worker.id, reason, details, onDone)
                         },
-                        onEnsurePhoto = { viewModel.ensurePhotoLoaded(worker) }
+                        onEnsurePhoto = { viewModel.ensurePhotoLoaded(worker) },
+                        avatarModifier = sharedAvatarModifier
                     )
                 }
             }
 
-            // Layer 3: iOS-style slide-in Worker Create/Edit Form overlay
+            // Layer 3: iOS-style slide-in Worker Create/Edit Form overlay (keeps last FormTarget during exit!)
             AnimatedVisibility(
-                visible = isCreatingNewWorker || showFormForWorker != null,
+                visible = formOpen,
                 enter = slideInHorizontally(
-                    animationSpec = spring(dampingRatio = 0.92f, stiffness = 420f)
-                ) { it } + fadeIn(tween(150)),
+                    animationSpec = MistriMotion.ScreenEnterSpring
+                ) { it } + fadeIn(tween(MistriMotion.SCREEN_FADE_IN_MS)),
                 exit = slideOutHorizontally(
-                    animationSpec = spring(dampingRatio = 0.95f, stiffness = 460f)
-                ) { it } + fadeOut(tween(140)),
+                    animationSpec = MistriMotion.ScreenExitSpring
+                ) { it } + fadeOut(tween(MistriMotion.SCREEN_FADE_OUT_MS)),
                 modifier = Modifier.fillMaxSize().zIndex(20f)
             ) {
-                WorkerFormScreen(
-                    language = language,
-                    existing = showFormForWorker,
-                    isBusy = isBusy,
-                    onBack = {
-                        isCreatingNewWorker = false
-                        showFormForWorker = null
-                    },
-                    onSave = { input ->
-                        viewModel.saveWorkerProfile(input) {
+                shownForm?.let { target ->
+                    WorkerFormScreen(
+                        language = language,
+                        existing = target.existing,
+                        isBusy = isBusy,
+                        onBack = {
                             isCreatingNewWorker = false
                             showFormForWorker = null
-                            onSelectTab(MainTab.ACCOUNT)
+                        },
+                        onSave = { input ->
+                            viewModel.saveWorkerProfile(input) {
+                                isCreatingNewWorker = false
+                                showFormForWorker = null
+                                onSelectTab(MainTab.ACCOUNT)
+                            }
                         }
-                    }
-                )
+                    )
+                }
             }
+        }
         }
 
         if (showAreaSheet) {
