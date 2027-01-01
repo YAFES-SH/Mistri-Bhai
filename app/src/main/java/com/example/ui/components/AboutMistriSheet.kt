@@ -212,7 +212,7 @@ fun AboutMistriSheet(
                     AboutSpecDivider()
                     AboutSpecRow(
                         label = if (isBn) "ডেভেলপার" else "Developer",
-                        value = "Yafesh (Yafesh-sh)"
+                        value = "Yafes (YAFES-SH)"
                     )
                     AboutSpecDivider()
                     AboutSpecRow(

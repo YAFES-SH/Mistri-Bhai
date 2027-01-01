@@ -6,7 +6,7 @@
 
 **Find trusted local workers across Bangladesh — privacy-first, bilingual, and free.**
 
-[![Latest Release](https://img.shields.io/github/v/release/Yafesh-sh/mistri-bhai?include_prereleases&label=Release&color=00694A)](https://github.com/Yafesh-sh/mistri-bhai/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/YAFES-SH/Mistri-Bhai?include_prereleases&label=Release&color=00694A)](https://github.com/YAFES-SH/Mistri-Bhai/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Android%207.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
@@ -15,7 +15,7 @@
 
 <br />
 
-[**Download Latest APK →**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest) · [**Report a Bug**](https://github.com/Yafesh-sh/mistri-bhai/issues/new?template=bug_report.md) · [**Request a Feature**](https://github.com/Yafesh-sh/mistri-bhai/issues/new?template=feature_request.md)
+[**Download Latest APK →**](https://github.com/YAFES-SH/Mistri-Bhai/releases/latest) · [**Report a Bug**](https://github.com/YAFES-SH/Mistri-Bhai/issues/new?template=bug_report.md) · [**Request a Feature**](https://github.com/YAFES-SH/Mistri-Bhai/issues/new?template=feature_request.md)
 
 </div>
 
@@ -31,9 +31,9 @@ Built with **privacy-by-design** and **zero cost infrastructure**, Mistri Bhai r
 
 ## Download (Android APK)
 
-Android users can install Mistri Bhai directly from the [**GitHub Releases**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest) page (requires **Android 7.0+ / API 24+**):
+Android users can install Mistri Bhai directly from the [**GitHub Releases**](https://github.com/YAFES-SH/Mistri-Bhai/releases/latest) page (requires **Android 7.0+ / API 24+**):
 
-1. Open [**Releases → Latest**](https://github.com/Yafesh-sh/mistri-bhai/releases/latest).
+1. Open [**Releases → Latest**](https://github.com/YAFES-SH/Mistri-Bhai/releases/latest).
 2. Under **Assets**, download **`MistriBhai-<version>.apk`** (or the debug preview APK if release signing is not yet configured).
 3. Open the downloaded `.apk` file on your phone and allow *Install unknown apps* if prompted.
 
@@ -140,7 +140,7 @@ Firestore access is locked down with a global default-deny policy in [`firestore
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/Yafesh-sh/mistri-bhai.git
+   git clone https://github.com/YAFES-SH/Mistri-Bhai.git
    cd mistri-bhai
    ```
 2. **Connect your Firebase project**

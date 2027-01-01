@@ -20,11 +20,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object AppLinks {
-    const val GITHUB_REPO_URL = "https://github.com/Yafesh-sh/Mistri-Bhai"
-    const val GITHUB_RELEASES_URL = "https://github.com/Yafesh-sh/Mistri-Bhai/releases"
-    const val GITHUB_LATEST_RELEASE_PAGE = "https://github.com/Yafesh-sh/Mistri-Bhai/releases/latest"
-    const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/Yafesh-sh/Mistri-Bhai/releases/latest"
-    const val GITHUB_RELEASE_BY_TAG_API = "https://api.github.com/repos/Yafesh-sh/Mistri-Bhai/releases/tags/"
+    const val GITHUB_REPO_URL = "https://github.com/YAFES-SH/Mistri-Bhai"
+    const val GITHUB_RELEASES_URL = "https://github.com/YAFES-SH/Mistri-Bhai/releases"
+    const val GITHUB_LATEST_RELEASE_PAGE = "https://github.com/YAFES-SH/Mistri-Bhai/releases/latest"
+    const val GITHUB_LATEST_RELEASE_API = "https://api.github.com/repos/YAFES-SH/Mistri-Bhai/releases/latest"
+    const val GITHUB_RELEASE_BY_TAG_API = "https://api.github.com/repos/YAFES-SH/Mistri-Bhai/releases/tags/"
 
     fun openSafeHttpsUrl(context: Context, rawUrl: String): Boolean {
         val trimmed = rawUrl.trim()
