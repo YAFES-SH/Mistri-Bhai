@@ -44,9 +44,9 @@ object AppLinks {
         val safeUrl = downloadUrl.trim().takeIf { it.startsWith("https://", ignoreCase = true) }
             ?: GITHUB_LATEST_RELEASE_PAGE
         val shareText = if (isBn) {
-            "মিস্ত্রি ভাই (Mistri Bhai) — আপনার এলাকার বিশ্বস্ত মিস্ত্রি খুঁজুন সহজেই! কোনো GPS বা NID লাগে না, ১০০% ফ্রি ও ওপেন-সোর্স।\n\nডাউনলোড করুন (Android):\n$safeUrl"
+            "মিস্ত্রি ভাই (Mistri Bhai) — আপনার এলাকার বিশ্বস্ত মিস্ত্রি খুঁজুন সহজেই! ১০০% ফ্রি ও ওপেন-সোর্স।\n\nডাউনলোড করুন (Android):\n$safeUrl"
         } else {
-            "Mistri Bhai — Find trusted local workers across Bangladesh! Zero GPS, zero NID, 100% free & open-source.\n\nDownload APK (Android):\n$safeUrl"
+            "Mistri Bhai — Find trusted local workers across Bangladesh! 100% free & open-source.\n\nDownload APK (Android):\n$safeUrl"
         }
         try {
             val sendIntent = Intent(Intent.ACTION_SEND).apply {

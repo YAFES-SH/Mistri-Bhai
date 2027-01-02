@@ -10,6 +10,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -112,6 +114,12 @@ fun onGoogleSignInClicked(
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
+        } catch (e: NoCredentialException) {
+            Log.w("Auth", "No Google credential available on device: ${e.message}", e)
+            onAuthError("No Google account found on this device. Add a Google account in Settings and try again.")
+        } catch (e: GetCredentialUnsupportedException) {
+            Log.e("Auth", "Credential Manager unsupported on this device: ${e.message}", e)
+            onAuthError("Google Sign-In requires Google Play Services to be updated on this device.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -200,7 +208,13 @@ private fun resolveDefaultWebClientId(context: Context): String? = try {
         "string",
         context.packageName
     )
-    if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
-} catch (_: Exception) {
+    if (resId != 0) {
+        context.getString(resId).takeIf { it.isNotBlank() }
+    } else {
+        Log.e("Auth", "default_web_client_id resource not found in ${context.packageName}")
+        null
+    }
+} catch (e: Exception) {
+    Log.e("Auth", "Failed to resolve default_web_client_id", e)
     null
 }

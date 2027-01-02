@@ -20,6 +20,15 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
+# Preserve attributes required by Firestore deserialization and Credential Manager
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+
+# Credential Manager & Google Identity (required for release R8 builds)
 -if class androidx.credentials.CredentialManager
 -keep class androidx.credentials.playservices.** { *; }
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+
+# Keep @Keep-annotated Firestore models and their no-arg constructors/fields
+-keep class com.example.data.model.** { *; }
 

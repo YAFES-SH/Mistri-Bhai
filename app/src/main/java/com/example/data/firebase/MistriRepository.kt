@@ -296,9 +296,7 @@ class MistriRepository(private val db: FirebaseFirestore) {
                     "availableToday" to input.availableToday,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                if (cleanWa.isNotEmpty()) {
-                    updates["whatsapp"] = cleanWa
-                }
+                updates["whatsapp"] = if (cleanWa.isNotEmpty()) cleanWa else FieldValue.delete()
                 docRef.update(updates).await()
                 Result.success(input.existingWorkerId)
             }
