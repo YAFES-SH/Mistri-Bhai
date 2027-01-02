@@ -255,14 +255,64 @@ jobs:
           echo "------------------------------------"
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: Mistri Bhai ${{ steps.meta.outputs.tag }}
-          body_path: release-notes.md
-          prerelease: ${{ inputs.prerelease || false }}
-          generate_release_notes: false
-          files: |
-            release-assets/*.apk
-            release-assets/*.sha256
-            release-assets/SHA256SUMS-*.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          APK_NAME: ${{ steps.build.outputs.apk_name }}
+          PRERELEASE: ${{ inputs.prerelease || false }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -lh release-assets
+
+          RELEASE_TITLE="Mistri Bhai ${TAG}"
+          ASSETS=(
+            "release-assets/${APK_NAME}"
+            "release-assets/${APK_NAME}.sha256"
+            "release-assets/SHA256SUMS-${VERSION}.txt"
+          )
+
+          PRERELEASE_FLAG=()
+          if [ "$PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG=(--prerelease)
+          else
+            PRERELEASE_FLAG=(--prerelease=false)
+          fi
+
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "Release ${TAG} already exists — updating metadata."
+            gh release edit "$TAG" \
+              --repo "$REPO" \
+              --title "$RELEASE_TITLE" \
+              --notes-file release-notes.md \
+              "${PRERELEASE_FLAG[@]}"
+          else
+            echo "Creating new release ${TAG}."
+            gh release create "$TAG" \
+              --repo "$REPO" \
+              --verify-tag \
+              --title "$RELEASE_TITLE" \
+              --notes-file release-notes.md \
+              "${PRERELEASE_FLAG[@]}"
+          fi
+
+          # Upload each asset with --clobber and retries (avoids deleting all assets upfront)
+          for asset in "${ASSETS[@]}"; do
+            test -f "$asset" || { echo "Error: missing release asset $asset"; exit 1; }
+            echo "Uploading ${asset}..."
+            uploaded=0
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$asset" --repo "$REPO" --clobber; then
+                echo "Uploaded ${asset} (attempt ${attempt})."
+                uploaded=1
+                break
+              fi
+              echo "::warning::Upload attempt ${attempt} failed for ${asset}. Retrying in $((attempt * 3))s..."
+              sleep $((attempt * 3))
+            done
+            if [ "$uploaded" -ne 1 ]; then
+              echo "Error: failed to upload ${asset} after 3 attempts."
+              exit 1
+            fi
+          done
